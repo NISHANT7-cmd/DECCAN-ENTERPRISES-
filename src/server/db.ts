@@ -1,16 +1,31 @@
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 
-const DATA_DIR = path.resolve(process.cwd(), 'data');
-if (!fs.existsSync(DATA_DIR)) {
-  fs.mkdirSync(DATA_DIR, { recursive: true });
+function resolveWritableDir(localFolder: string, tmpFolder: string): string {
+  const isServerless = Boolean(process.env['VERCEL'] || process.env['VERCEL_ENV'] || process.env['AWS_LAMBDA_FUNCTION_NAME']);
+  if (!isServerless) {
+    const localPath = path.resolve(process.cwd(), localFolder);
+    try {
+      if (!fs.existsSync(localPath)) {
+        fs.mkdirSync(localPath, { recursive: true });
+      }
+      fs.accessSync(localPath, fs.constants.W_OK);
+      return localPath;
+    } catch {
+      // Fall back to OS temp directory on read-only filesystems
+    }
+  }
+  const tmpPath = path.join(os.tmpdir(), tmpFolder);
+  if (!fs.existsSync(tmpPath)) {
+    fs.mkdirSync(tmpPath, { recursive: true });
+  }
+  return tmpPath;
 }
 
-export const UPLOADS_DIR = path.resolve(process.cwd(), 'uploads');
-if (!fs.existsSync(UPLOADS_DIR)) {
-  fs.mkdirSync(UPLOADS_DIR, { recursive: true });
-}
+const DATA_DIR = resolveWritableDir('data', 'deccan-enterprises-data');
+export const UPLOADS_DIR = resolveWritableDir('uploads', 'deccan-enterprises-uploads');
 
 const DB_PATH = path.join(DATA_DIR, 'deccan.db');
 
@@ -20,7 +35,11 @@ declare global {
 
 function createDatabase(): DatabaseSync {
   const instance = new DatabaseSync(DB_PATH);
-  instance.exec('PRAGMA journal_mode = WAL;');
+  try {
+    instance.exec('PRAGMA journal_mode = WAL;');
+  } catch {
+    // Fallback cleanly if filesystem does not support WAL
+  }
   instance.exec('PRAGMA foreign_keys = ON;');
   instance.exec('PRAGMA busy_timeout = 5000;');
   return instance;
@@ -478,6 +497,13 @@ export function initSchema(): void {
       key TEXT PRIMARY KEY,
       value TEXT NOT NULL,
       updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
+    CREATE TABLE IF NOT EXISTS uploaded_files (
+      filename TEXT PRIMARY KEY,
+      mime_type TEXT NOT NULL,
+      data_base64 TEXT NOT NULL,
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
     );
 
     CREATE INDEX IF NOT EXISTS idx_leads_status ON leads(status);

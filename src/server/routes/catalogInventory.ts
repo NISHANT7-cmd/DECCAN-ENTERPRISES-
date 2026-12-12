@@ -66,6 +66,12 @@ router.post('/upload-image', requirePermission('products.manage'), (req: AuthReq
     return;
   }
   fs.writeFileSync(resolved, buffer);
+  const mimeType = ext === 'jpg' ? 'image/jpeg' : `image/${ext}`;
+  db.prepare(`INSERT OR REPLACE INTO uploaded_files (filename, mime_type, data_base64) VALUES (?, ?, ?)`).run(
+    filename,
+    mimeType,
+    match[2],
+  );
   logAudit(req.authUser!.id, req.authUser!.email, 'UPLOAD_IMAGE', 'uploads', filename, `${buffer.length} bytes`);
   res.status(201).json({ url: `/uploads/${filename}` });
 });

@@ -2,7 +2,35 @@ import crypto from 'node:crypto';
 import type { NextFunction, Request, Response } from 'express';
 import { db, logAudit } from './db.ts';
 
-const SESSION_SECRET = process.env['SESSION_SECRET'] || crypto.randomBytes(32).toString('hex');
+let cachedSecret: string | null = null;
+function getSessionSecret(): string {
+  const envSecret = process.env['SESSION_SECRET']?.trim();
+  if (envSecret) return envSecret;
+  if (cachedSecret) return cachedSecret;
+  try {
+    const row = db
+      .prepare(`SELECT value FROM business_settings WHERE key = 'internal_session_secret'`)
+      .get() as { value: string } | undefined;
+    if (row?.value) {
+      cachedSecret = row.value;
+      return cachedSecret;
+    }
+    const generated = crypto.randomBytes(32).toString('hex');
+    db.prepare(
+      `INSERT INTO business_settings (key, value, updated_at) VALUES ('internal_session_secret', ?, datetime('now'))
+       ON CONFLICT(key) DO NOTHING`,
+    ).run(generated);
+    const saved = db
+      .prepare(`SELECT value FROM business_settings WHERE key = 'internal_session_secret'`)
+      .get() as { value: string } | undefined;
+    cachedSecret = saved?.value || generated;
+    return cachedSecret;
+  } catch {
+    cachedSecret = crypto.randomBytes(32).toString('hex');
+    return cachedSecret;
+  }
+}
+
 const SESSION_TTL_HOURS = 24 * 7;
 
 export interface AuthenticatedUser {
@@ -40,7 +68,7 @@ export function verifyPassword(password: string, storedHash: string): boolean {
 }
 
 function hashToken(rawToken: string): string {
-  return crypto.createHmac('sha256', SESSION_SECRET).update(rawToken).digest('hex');
+  return crypto.createHmac('sha256', getSessionSecret()).update(rawToken).digest('hex');
 }
 
 export function createSession(userId: number): string {

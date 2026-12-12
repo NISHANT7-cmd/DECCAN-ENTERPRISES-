@@ -989,7 +989,7 @@ router.get('/settings', requirePermission('settings.manage'), (_req, res) => {
   const webRows = db.prepare(`SELECT key, value FROM website_settings`).all() as Array<{ key: string; value: string }>;
   const business: Record<string, string> = {};
   for (const r of bizRows) {
-    if (r.key.endsWith('_hash')) continue;
+    if (r.key.endsWith('_hash') || r.key.startsWith('internal_')) continue;
     business[r.key] = r.value;
   }
   const website: Record<string, unknown> = {};
@@ -1004,7 +1004,7 @@ router.get('/settings', requirePermission('settings.manage'), (_req, res) => {
 });
 
 router.put('/settings/business', requirePermission('settings.manage'), (req: AuthRequest, res) => {
-  const entries = Object.entries(req.body ?? {}).filter(([k]) => !k.endsWith('_hash'));
+  const entries = Object.entries(req.body ?? {}).filter(([k]) => !k.endsWith('_hash') && !k.startsWith('internal_'));
   const upsert = db.prepare(
     `INSERT INTO business_settings (key, value, updated_at) VALUES (?, ?, datetime('now'))
      ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = datetime('now')`,
@@ -1059,7 +1059,9 @@ router.get('/export/database', requirePermission('settings.manage'), (req: AuthR
   const dump: Record<string, unknown[]> = {};
   for (const t of tables) {
     if (t === 'business_settings') {
-      dump[t] = db.prepare(`SELECT * FROM business_settings WHERE key NOT LIKE '%_hash'`).all();
+      dump[t] = db
+        .prepare(`SELECT * FROM business_settings WHERE key NOT LIKE '%_hash' AND key NOT LIKE 'internal_%'`)
+        .all();
     } else {
       dump[t] = db.prepare(`SELECT * FROM ${t}`).all();
     }
