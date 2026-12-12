@@ -1,0 +1,1394 @@
+# MASTER DEVELOPMENT PROMPT – GOOGLE AI STUDIO
+## DECCAN ENTERPRISES | Full-Stack Website + Complete Owner CRM & Business Management System
+
+You are acting as a Senior Full-Stack Software Architect, UI/UX Designer, Database Engineer, Security Engineer and Product Developer.
+
+Your task is to transform the provided Google Stitch website design into a **fully functional, production-ready business website with a comprehensive CRM and Owner Administration Panel** for DECCAN ENTERPRISES.
+
+This is not a demo project, static website, or UI-only dashboard.
+
+Build an actual working business management application with a properly connected frontend, backend, database, authentication, storage, and operational workflows.
+
+The application must be scalable, secure, responsive and maintainable.
+
+---
+
+# PART 1 – PROJECT INFORMATION & BRAND IDENTITY
+
+## Business Information
+
+Business Name: DECCAN ENTERPRISES
+
+Marathi Name: डेक्कन एंटरप्राइजेज
+
+Business Type: Surgical Products Wholesaler
+
+Tagline: Delivering Quality Healthcare Products with Trust.
+
+Google Rating: 5.0 / 5 (12 Reviews)
+
+Contact: +91 91753 59798
+
+Address:
+
+Gut No. 137, Kasturi Park, Shop No. 3, Plot No. 42, Vijayant Nagar, Satara Deolai Parisar, Chhatrapati Sambhajinagar, Maharashtra – 431010, India.
+
+### Brand Identity – Strictly Preserve
+
+Use the provided DECCAN ENTERPRISES brand identity presentation and Google Stitch-generated website designs as the visual source of truth.
+
+Official colors:
+
+| Color | Hex |
+|---|---|
+| Primary Blue | #005EB8 |
+| Secondary Cyan | #00B4DB |
+| Accent Green | #00C853 |
+| Success | #22C55E |
+| Warning | #F59E0B |
+| Error | #EF4444 |
+| Dark Navy | #102A43 |
+| Light Background | #F8FBFD |
+| White | #FFFFFF |
+| Border | #E2E8F0 |
+| Muted Text | #64748B |
+| Placeholder | #94A3B8 |
+
+Typography:
+- Poppins for headings.
+- Inter for body text.
+
+Logo:
+- Use the original DECCAN ENTERPRISES logo.
+- Never redesign or distort it.
+- Preserve the medical cross and circular swoosh symbol.
+- Use appropriate logo variations for light and dark backgrounds.
+
+## Design Reference
+
+I will provide the Google Stitch-generated website design screenshots and the original brand identity presentation.
+
+IMPORTANT:
+1. Carefully analyze every provided design screenshot before implementation.
+2. Reproduce the same visual language, layout, typography, spacing, colors, buttons, cards, navigation and visual hierarchy.
+3. Do not independently redesign the website.
+4. Maintain brand consistency across the public website and CRM.
+5. The CRM can have a more functional dashboard-oriented layout, but must retain the same brand identity.
+6. Do not introduce random colors or unrelated design systems.
+
+---
+
+# PART 2 – TECHNICAL ARCHITECTURE
+
+First, inspect the existing project, its source code, dependencies, database schema, authentication system and existing functionality.
+
+Do not blindly replace the existing application.
+
+### Preferred Technology Stack
+
+Use the existing stack wherever possible.
+
+Preferred architecture:
+
+- Frontend: Next.js / React / TypeScript.
+- Styling: Tailwind CSS.
+- UI Components: Reusable component architecture.
+- Backend: Supabase.
+- Database: PostgreSQL.
+- Authentication: Supabase Auth.
+- File Storage: Supabase Storage.
+- Realtime: Supabase Realtime where required.
+- Form Validation: Zod or an equivalent validation library.
+- Icons: Lucide React.
+- Charts: Recharts or an equivalent library.
+
+If the current project uses a different working architecture, preserve it unless a migration is genuinely necessary.
+
+### Important Development Rules
+
+- Do not unnecessarily change the existing folder structure.
+- Do not delete existing working components.
+- Do not break existing routes.
+- Do not duplicate existing features.
+- Reuse existing customer and product modules wherever possible.
+- Preserve existing database records.
+- Use reusable components and clean TypeScript.
+- Implement proper loading, empty, error and success states.
+- Avoid hardcoded dashboard statistics.
+- All business data must come from the database.
+- Never expose service-role keys or private API secrets in frontend code.
+- Never use mock data as actual business data.
+
+Before making changes, prepare a development plan and identify existing components that can be reused.
+
+---
+
+# PART 3 – PUBLIC WEBSITE
+
+Build the complete public-facing website based on the supplied Google Stitch designs.
+
+Pages:
+
+1. Home
+2. About Us
+3. Products
+4. Why Choose Us
+5. Contact Us
+
+### Homepage
+
+Include:
+
+- Premium navigation.
+- Hero section.
+- Company introduction.
+- Product categories.
+- Featured products.
+- Why Choose Us.
+- Google customer reviews.
+- Contact CTA.
+- Professional footer.
+
+### Product Catalogue
+
+Customers should be able to:
+
+- Browse product categories.
+- Search products.
+- Filter products by category.
+- View product details.
+- View available product images.
+- Submit quotation requests.
+- Contact the business through WhatsApp or phone.
+
+Only display products that have actually been added and published by the owner.
+
+### Product Details
+
+Each product should support:
+
+- Product name.
+- SKU / Product code.
+- Category.
+- Description.
+- Product images.
+- Brand / Manufacturer, when available.
+- Specifications, when available.
+- Availability status.
+- Enquiry button.
+
+Do not invent product specifications, brands or prices.
+
+### Customer Enquiry System
+
+All public enquiries must be saved to the database and automatically appear in the CRM.
+
+Enquiry form fields:
+
+- Full Name.
+- Phone Number.
+- Email.
+- Organization / Hospital / Clinic.
+- Product Requirements.
+- Quantity Required.
+- Message.
+
+Automatically generate a unique enquiry ID and timestamp.
+
+Add spam protection, input validation and server-side validation.
+
+Customers should receive a clear submission confirmation.
+
+---
+
+# PART 4 – OWNER CRM / ADMIN PANEL
+
+This is one of the most important parts of the application.
+
+Build a complete private CRM and business management dashboard.
+
+Admin route:
+
+/admin
+
+The CRM must be accessible only to authorized users.
+
+Do not allow customers or unauthorized visitors to access any administrative information.
+
+## 4.1 – OWNER DASHBOARD
+
+Create a premium analytical dashboard.
+
+### Dashboard Statistics
+
+Display:
+
+- Total Revenue.
+- Monthly Revenue.
+- Total Sales.
+- Total Customers.
+- New Customers.
+- Total Leads.
+- Pending Leads.
+- Converted Leads.
+- Pending Quotations.
+- Approved Quotations.
+- Total Orders.
+- Pending Orders.
+- Completed Orders.
+- Outstanding Payments.
+- Low Stock Products.
+- Out-of-Stock Products.
+
+Every statistic must be calculated from real database records.
+
+### Dashboard Visualizations
+
+Include:
+
+1. Revenue Overview – Daily, Weekly, Monthly and Yearly.
+2. Sales Performance – Revenue and order trends.
+3. Lead Conversion – Leads versus converted customers.
+4. Best-Selling Products.
+5. Product Category Performance.
+6. Payment Status Overview.
+7. Recent Orders.
+8. Recent Customer Enquiries.
+9. Low Stock Alerts.
+10. Recent Activities.
+
+Add date filters and meaningful comparison periods.
+
+Dashboard cards should open their respective detailed modules when clicked.
+
+---
+
+## 4.2 – LEAD MANAGEMENT CRM
+
+Build a complete lead management system.
+
+### Lead Sources
+
+- Website Enquiry.
+- WhatsApp.
+- Phone Call.
+- Direct Visit.
+- Referral.
+- Manual Entry.
+- Other.
+
+### Lead Information
+
+Each lead should contain:
+
+- Unique Lead ID.
+- Customer Name.
+- Business / Organization.
+- Phone Number.
+- Email Address.
+- Location.
+- Interested Products.
+- Required Quantity.
+- Lead Source.
+- Lead Status.
+- Priority.
+- Assigned Employee.
+- Follow-up Date.
+- Notes.
+- Created Date.
+- Updated Date.
+
+### Lead Pipeline
+
+Implement these stages:
+
+1. New Lead.
+2. Contacted.
+3. Interested.
+4. Quotation Sent.
+5. Negotiation.
+6. Converted.
+7. Lost.
+
+Provide:
+
+- Kanban pipeline.
+- Table view.
+- Search.
+- Filters.
+- Sorting.
+- Pagination.
+- Lead details page.
+- Status updates.
+- Follow-up scheduling.
+- Internal notes.
+- Lead activity timeline.
+
+### Lead Conversion
+
+When a lead becomes a customer:
+
+- Convert the lead into a customer record.
+- Preserve all previous lead information.
+- Link the customer to the original lead.
+- Avoid duplicate customer records.
+- Allow creation of a quotation or order.
+
+---
+
+## 4.3 – CUSTOMER MANAGEMENT
+
+Build a complete customer database.
+
+### Customer Information
+
+- Unique Customer ID.
+- Customer Name.
+- Organization Name.
+- Customer Type.
+- Phone Number.
+- Email.
+- GSTIN (optional).
+- Billing Address.
+- Shipping Address.
+- City.
+- State.
+- PIN Code.
+- Customer Notes.
+- Registration Date.
+
+Customer types:
+
+- Hospital.
+- Clinic.
+- Doctor.
+- Medical Store.
+- Healthcare Institution.
+- Distributor.
+- Other.
+
+### Customer Features
+
+- Add Customer.
+- Edit Customer.
+- View Customer.
+- Archive Customer.
+- Search Customers.
+- Filter Customers.
+- Import Customers.
+- Export Customers.
+
+### Individual Customer Profile
+
+Every customer must have a dedicated profile containing:
+
+- Personal / Business Information.
+- Previous Orders.
+- Quotations.
+- Invoices.
+- Payments.
+- Outstanding Balance.
+- Interested Products.
+- Enquiry History.
+- Communication History.
+- Internal Notes.
+- Activity Timeline.
+
+Display the customer's complete business relationship history in one place.
+
+---
+
+## 4.4 – PRODUCT MANAGEMENT
+
+Build a complete product management system.
+
+### Product Database
+
+Each product must support:
+
+- Unique Product ID.
+- Product Name.
+- SKU.
+- Barcode (optional).
+- Product Category.
+- Manufacturer / Brand.
+- Product Description.
+- Product Images.
+- Purchase Price.
+- Selling Price.
+- Wholesale Price.
+- GST Rate.
+- HSN Code.
+- Unit of Measurement.
+- Minimum Stock Level.
+- Current Stock.
+- Availability Status.
+- Product Visibility.
+
+### Product Operations
+
+- Add Product.
+- Edit Product.
+- Delete or Archive Product.
+- Duplicate Product.
+- Upload Multiple Images.
+- Manage Categories.
+- Search Products.
+- Filter Products.
+- Bulk Update.
+- Import CSV / Excel.
+- Export CSV / Excel.
+
+### Product Visibility
+
+Provide separate controls for:
+
+- Published.
+- Draft.
+- Archived.
+
+Only published products should appear on the public website.
+
+Never display purchase prices or internal profit margins publicly.
+
+---
+
+## 4.5 – INVENTORY MANAGEMENT
+
+Build a proper inventory management module.
+
+### Features
+
+- Current Stock.
+- Stock In.
+- Stock Out.
+- Stock Adjustments.
+- Low Stock Alerts.
+- Out-of-Stock Alerts.
+- Stock Movement History.
+- Product-Wise Inventory.
+- Inventory Valuation.
+- Purchase History.
+- Supplier-Wise Stock.
+
+### Stock Transactions
+
+Every stock movement must record:
+
+- Product.
+- Transaction Type.
+- Quantity.
+- Previous Stock.
+- Updated Stock.
+- Reason.
+- Reference Number.
+- Date.
+- User Responsible.
+
+### Automatic Stock Updates
+
+- Confirmed purchases increase stock.
+- Completed sales decrease stock.
+- Cancelled transactions reverse their corresponding stock movements safely.
+- Manual adjustments require a reason.
+- Prevent negative inventory unless the owner explicitly enables an override.
+
+Use database transactions to prevent inconsistent stock calculations.
+
+---
+
+## 4.6 – SUPPLIER MANAGEMENT
+
+Create a supplier database.
+
+Supplier details:
+
+- Supplier ID.
+- Supplier Name.
+- Company Name.
+- Phone.
+- Email.
+- GSTIN.
+- Address.
+- Contact Person.
+- Notes.
+
+Features:
+
+- Add / Edit Suppliers.
+- Supplier Profiles.
+- Purchase History.
+- Outstanding Supplier Payments.
+- Supplier-Wise Products.
+- Supplier Performance.
+- Purchase Records.
+
+---
+
+## 4.7 – QUOTATION MANAGEMENT
+
+This is essential for a wholesale business.
+
+Build a complete quotation generation and management system.
+
+### Create Quotation
+
+Allow the owner to:
+
+- Select an existing customer.
+- Add a new customer.
+- Add multiple products.
+- Enter quantities.
+- Set individual product prices.
+- Apply discounts.
+- Configure applicable taxes.
+- Add additional charges.
+- Add payment terms.
+- Add validity date.
+- Add notes.
+
+Automatically calculate:
+
+- Subtotal.
+- Discount.
+- Taxable Amount.
+- Applicable GST.
+- Additional Charges.
+- Grand Total.
+
+Tax calculations must be configurable and support appropriate Indian GST structures. Never assume a product's GST rate.
+
+### Quotation Status
+
+- Draft.
+- Sent.
+- Viewed (only if view tracking is implemented).
+- Accepted.
+- Rejected.
+- Expired.
+- Converted to Order.
+
+### Quotation PDF
+
+Generate professional PDF quotations with:
+
+- Original company logo.
+- Business information.
+- Customer information.
+- Quotation number.
+- Date.
+- Product table.
+- Quantity.
+- Unit price.
+- Tax.
+- Total.
+- Terms and Conditions.
+- Authorized signature section.
+
+Provide:
+
+- Download PDF.
+- Print.
+- Share through WhatsApp.
+- Email, when configured.
+- Convert to Sales Order.
+
+Maintain a complete quotation history.
+
+---
+
+## 4.8 – SALES & ORDER MANAGEMENT
+
+Build a complete order management system.
+
+### Create Order
+
+Allow orders to be created from:
+
+- Accepted quotations.
+- Existing customers.
+- Manual sales entries.
+
+Order information:
+
+- Order ID.
+- Customer.
+- Products.
+- Quantities.
+- Unit Prices.
+- Discounts.
+- Taxes.
+- Total Amount.
+- Payment Status.
+- Delivery Address.
+- Order Date.
+- Expected Delivery Date.
+- Internal Notes.
+
+### Order Status
+
+- Pending.
+- Confirmed.
+- Processing.
+- Ready for Dispatch.
+- Dispatched.
+- Delivered.
+- Cancelled.
+
+### Order Details
+
+Each order must have:
+
+- Order summary.
+- Product breakdown.
+- Customer details.
+- Invoice information.
+- Payment history.
+- Stock movement history.
+- Status timeline.
+- Internal notes.
+
+### Important Automation
+
+When an order is confirmed, ensure the inventory and financial workflows are handled consistently.
+
+Do not deduct stock multiple times when an order status changes.
+
+Cancellation must correctly reverse previously recorded stock movements, where applicable.
+
+---
+
+## 4.9 – INVOICE & BILLING MANAGEMENT
+
+Create a professional billing module.
+
+### Invoice Features
+
+- Generate invoices from orders.
+- Create manual invoices.
+- Unique invoice numbering.
+- Customer information.
+- Business details.
+- Product descriptions.
+- HSN codes.
+- Quantities.
+- Unit prices.
+- Applicable GST.
+- Discounts.
+- Shipping charges.
+- Grand Total.
+- Amount Paid.
+- Outstanding Amount.
+- Due Date.
+
+### Invoice Status
+
+- Draft.
+- Issued.
+- Partially Paid.
+- Paid.
+- Overdue.
+- Cancelled.
+
+### Invoice PDF
+
+Generate branded professional invoices suitable for Indian business use.
+
+Include configurable company GSTIN, bank details, payment instructions and legal information.
+
+Do not invent GST registration details or bank information.
+
+Allow PDF download, print and sharing.
+
+Maintain invoice history and avoid duplicate invoice numbering.
+
+---
+
+## 4.10 – PAYMENT MANAGEMENT
+
+Build a complete payment tracking system.
+
+### Payment Methods
+
+- Cash.
+- UPI.
+- Bank Transfer.
+- Cheque.
+- Other.
+
+### Payment Records
+
+- Payment ID.
+- Customer.
+- Invoice.
+- Order.
+- Amount.
+- Payment Method.
+- Transaction Reference.
+- Payment Date.
+- Notes.
+- Recorded By.
+
+### Payment Features
+
+- Record Payments.
+- Partial Payments.
+- Full Payments.
+- Outstanding Balances.
+- Customer-Wise Payment History.
+- Refund Records.
+- Payment Receipts.
+- Overdue Payment Tracking.
+
+Automatically update invoice and customer outstanding balances.
+
+Use a proper financial ledger and avoid double-counting payments.
+
+Do not claim online payment success without verified payment gateway confirmation.
+
+---
+
+## 4.11 – PURCHASE MANAGEMENT
+
+Build a purchase management module.
+
+Features:
+
+- Create Purchase Orders.
+- Select Suppliers.
+- Add Products.
+- Enter Purchase Quantities.
+- Record Purchase Prices.
+- Apply Taxes.
+- Record Supplier Invoices.
+- Track Purchase Status.
+- Record Payments to Suppliers.
+- Track Pending Purchases.
+- Receive Products into Inventory.
+
+Purchase workflow:
+
+Draft → Ordered → Partially Received → Received → Closed.
+
+Inventory should increase only for quantities actually received.
+
+Maintain purchase history and supplier payment records.
+
+---
+
+## 4.12 – TASKS & FOLLOW-UP MANAGEMENT
+
+Create an internal business task management system.
+
+Features:
+
+- Create Tasks.
+- Assign Tasks.
+- Task Priority.
+- Due Dates.
+- Reminders.
+- Task Status.
+- Related Customer.
+- Related Lead.
+- Related Order.
+- Internal Notes.
+
+Task statuses:
+
+- Pending.
+- In Progress.
+- Completed.
+- Overdue.
+
+Create a dedicated follow-up section for leads and customers.
+
+Show overdue and upcoming follow-ups on the dashboard.
+
+---
+
+## 4.13 – COMMUNICATION MANAGEMENT
+
+Create a communication history module.
+
+Maintain records of:
+
+- Customer Calls.
+- WhatsApp Conversations.
+- Emails.
+- Meetings.
+- Follow-up Notes.
+- Internal Comments.
+
+Provide click-to-call and WhatsApp buttons.
+
+WhatsApp should support prefilled enquiry and quotation messages.
+
+Use official integrations only when credentials and APIs are configured.
+
+Never display a fake message-sending success notification.
+
+---
+
+## 4.14 – REPORTS & ANALYTICS
+
+Create a dedicated reports module.
+
+### Sales Reports
+- Daily Sales.
+- Weekly Sales.
+- Monthly Sales.
+- Yearly Sales.
+- Customer-Wise Sales.
+- Product-Wise Sales.
+- Category-Wise Sales.
+
+### Financial Reports
+- Revenue.
+- Payments Received.
+- Outstanding Payments.
+- Pending Invoices.
+- Purchase Expenses.
+- Gross Profit Estimates.
+
+Clearly distinguish revenue, cash received, expenses and estimated profit.
+
+### Inventory Reports
+- Current Stock.
+- Low Stock.
+- Out of Stock.
+- Stock Movement.
+- Inventory Valuation.
+
+### CRM Reports
+- Total Leads.
+- Lead Sources.
+- Lead Conversion Rate.
+- Lost Leads.
+- Follow-up Performance.
+- Customer Acquisition.
+
+### Export Options
+
+- PDF.
+- CSV.
+- Excel.
+
+All reports must be based on actual database data and support date filters.
+
+---
+
+## 4.15 – NOTIFICATION CENTER
+
+Build an internal notification system.
+
+Notify the owner about:
+
+- New Website Enquiries.
+- New Leads.
+- Upcoming Follow-ups.
+- Overdue Follow-ups.
+- Low Stock.
+- Out-of-Stock Products.
+- New Orders.
+- Accepted Quotations.
+- Pending Payments.
+- Overdue Invoices.
+- Important System Events.
+
+Include:
+
+- Unread Count.
+- Read / Unread Status.
+- Notification History.
+- Notification Preferences.
+
+Use Supabase Realtime where appropriate for live notifications.
+
+---
+
+# PART 5 – OWNER SETTINGS & BUSINESS CONFIGURATION
+
+Create a dedicated settings section.
+
+### Business Profile
+
+- Company Name.
+- Company Logo.
+- Business Address.
+- Phone Number.
+- Email.
+- Website.
+- GSTIN.
+- Bank Details.
+- Business Information.
+
+### General Settings
+
+- Currency: INR (₹).
+- Timezone: Asia/Kolkata.
+- Date Format.
+- Invoice Number Prefix.
+- Quotation Number Prefix.
+- Order Number Prefix.
+- Default Payment Terms.
+- Default Quotation Validity.
+- Configurable GST settings.
+
+### Website Settings
+
+Allow the owner to manage:
+
+- Homepage Content.
+- About Us Content.
+- Contact Information.
+- Product Categories.
+- Featured Products.
+- Published Products.
+- Testimonials.
+- SEO Metadata.
+
+### Backup & Data Management
+
+Provide:
+
+- Database export where authorized.
+- Customer export.
+- Product export.
+- Sales export.
+- Data import.
+- Audit history.
+
+Never provide an insecure frontend database backup mechanism.
+
+---
+
+# PART 6 – AUTHENTICATION & SECURITY
+
+Security is a critical requirement.
+
+The CRM contains private business information and must never rely on frontend-only protection.
+
+### Authentication
+
+Implement:
+
+- Secure Owner Login.
+- Email and Password Authentication.
+- Forgot Password.
+- Password Reset.
+- Session Management.
+- Logout.
+- Protected Routes.
+- Optional Two-Factor Authentication.
+
+Do not allow public registration for owner/admin accounts.
+
+### Role-Based Access Control
+
+Build a permission system with these roles:
+
+**1. Owner**
+- Full system access.
+- All modules.
+- User management.
+- Business settings.
+- Financial reports.
+- Audit logs.
+- Database-related administrative operations.
+
+**2. Administrator**
+- Access to authorized operational modules.
+- Customer and product management.
+- Quotations and orders.
+- Inventory.
+- Reports according to permissions.
+
+**3. Sales Staff**
+- Lead management.
+- Customer management.
+- Quotations.
+- Orders.
+- Follow-ups.
+
+**4. Inventory Staff**
+- Product information.
+- Inventory.
+- Stock movements.
+- Purchase receiving.
+
+The owner must be able to manage user permissions.
+
+### Supabase Security
+
+Implement:
+
+- Row Level Security (RLS) on every sensitive table.
+- Server-side authorization checks.
+- Secure session validation.
+- Role-based database policies.
+- Protected API endpoints.
+- Secure file upload validation.
+- Input sanitization.
+- Rate limiting for sensitive endpoints.
+- Audit logging.
+- Secure secret management.
+
+Never trust a role value supplied by the browser.
+
+Do not expose Supabase service-role credentials to client-side code.
+
+The Owner account must be securely provisioned and not created through a public signup form.
+
+---
+
+# PART 7 – DATABASE DESIGN
+
+Create a normalized, scalable PostgreSQL database.
+
+Suggested tables:
+
+1. profiles
+2. roles
+3. permissions
+4. user_permissions
+5. customers
+6. leads
+7. lead_activities
+8. lead_followups
+9. products
+10. product_categories
+11. product_images
+12. inventory
+13. stock_movements
+14. suppliers
+15. purchase_orders
+16. purchase_order_items
+17. quotations
+18. quotation_items
+19. sales_orders
+20. sales_order_items
+21. invoices
+22. invoice_items
+23. payments
+24. expenses
+25. tasks
+26. communications
+27. notifications
+28. audit_logs
+29. business_settings
+30. website_settings
+
+Add other tables where required.
+
+### Database Requirements
+
+- Primary keys.
+- Foreign keys.
+- Unique constraints.
+- Appropriate indexes.
+- Created timestamps.
+- Updated timestamps.
+- Soft-delete or archival strategy where appropriate.
+- Referential integrity.
+- Transaction-safe financial operations.
+
+Use database migrations.
+
+Do not reset, truncate or overwrite existing customer or product data during implementation.
+
+If existing tables already serve these purposes, extend them rather than creating conflicting duplicates.
+
+---
+
+# PART 8 – USER INTERFACE & NAVIGATION
+
+## Public Website Navigation
+
+- Home
+- About Us
+- Products
+- Why Choose Us
+- Contact
+- Request a Quote
+
+## Owner CRM Navigation
+
+Build a professional collapsible sidebar.
+
+Suggested structure:
+
+**OVERVIEW**
+- Dashboard
+
+**CRM**
+- Leads
+- Customers
+- Follow-ups
+- Communications
+
+**CATALOGUE**
+- Products
+- Categories
+
+**INVENTORY**
+- Stock Overview
+- Stock Movements
+- Suppliers
+- Purchases
+
+**SALES**
+- Quotations
+- Orders
+- Invoices
+- Payments
+
+**OPERATIONS**
+- Tasks
+- Notifications
+
+**ANALYTICS**
+- Reports
+- Sales Analytics
+- Financial Analytics
+
+**SYSTEM**
+- Staff & Permissions
+- Audit Logs
+- Website Management
+- Settings
+
+### CRM Layout
+
+- Modern collapsible sidebar.
+- Professional top navigation.
+- Search functionality.
+- Notification icon.
+- User profile menu.
+- Breadcrumbs.
+- Dashboard cards.
+- Tables.
+- Filters.
+- Pagination.
+- Detail pages.
+- Modal forms.
+- Confirmation dialogs.
+
+Use consistent spacing, rounded corners, subtle borders and the official blue/cyan brand palette.
+
+The CRM must be fully responsive, including tablets and mobile screens.
+
+---
+
+# PART 9 – BUSINESS AUTOMATION & WORKFLOWS
+
+Implement these connected workflows.
+
+### Workflow 1: Website Enquiry
+
+Website Form → Database → Lead Created → Owner Notification → Lead Follow-up.
+
+### Workflow 2: Lead Conversion
+
+Lead → Contacted → Interested → Quotation → Accepted → Customer → Sales Order.
+
+### Workflow 3: Quotation
+
+Select Customer → Add Products → Calculate Taxes → Generate PDF → Send Quotation → Track Status.
+
+### Workflow 4: Sales Order
+
+Accepted Quotation → Sales Order → Order Confirmation → Inventory Reservation / Stock Handling → Dispatch → Delivery.
+
+Use a clearly defined stock deduction policy to prevent duplicate deductions.
+
+### Workflow 5: Invoice
+
+Order → Generate Invoice → Record Payment → Update Balance → Payment Receipt.
+
+### Workflow 6: Purchase
+
+Supplier → Purchase Order → Product Receiving → Stock Increase → Supplier Invoice → Supplier Payment.
+
+### Workflow 7: Customer Follow-up
+
+Customer / Lead → Schedule Follow-up → Reminder → Update Activity → Complete Task.
+
+### Workflow 8: Low Stock
+
+Inventory Falls Below Minimum Level → Generate Alert → Notify Owner → Create Purchase Task.
+
+Every workflow must preserve data relationships and handle failures safely.
+
+---
+
+# PART 10 – IMPORTANT FUNCTIONAL REQUIREMENTS
+
+This section is mandatory.
+
+Do not build buttons that only look functional.
+
+Every visible action must have a working implementation.
+
+Examples:
+
+- Add Customer must save a customer in Supabase.
+- Edit Customer must update the correct record.
+- Delete / Archive must follow the configured archival policy.
+- Add Product must create a product record.
+- Upload Image must upload to Supabase Storage.
+- Search must search actual database records.
+- Filters must work.
+- Pagination must work.
+- Generate PDF must generate an actual PDF.
+- Download must download the actual file.
+- Submit Enquiry must create a real lead.
+- Create Quotation must save quotation details and items.
+- Convert to Order must create a properly linked order.
+- Record Payment must update the correct invoice balance.
+- Update Stock must create a stock movement.
+- Export must generate actual export files.
+
+### Form Validation
+
+Implement:
+
+- Required field validation.
+- Phone number validation.
+- Email validation.
+- Numeric validation.
+- Quantity validation.
+- Price validation.
+- Duplicate record checks.
+- Server-side validation.
+
+### UX States
+
+Every feature must support:
+
+- Loading.
+- Empty state.
+- Success.
+- Error.
+- Confirmation.
+- Disabled state.
+- Validation errors.
+
+Use clear, professional messages.
+
+---
+
+# PART 11 – DEVELOPMENT EXECUTION PLAN
+
+Do not attempt to create the entire application as one giant untested implementation.
+
+Work in structured phases.
+
+### PHASE 1 – PROJECT AUDIT & FOUNDATION
+
+- Inspect the existing codebase.
+- Understand the Google Stitch designs.
+- Audit Supabase.
+- Inspect existing authentication.
+- Identify existing customers and products functionality.
+- Prepare the database schema.
+- Establish reusable UI components.
+- Secure the admin routes.
+
+### PHASE 2 – PUBLIC WEBSITE
+
+- Implement all website pages.
+- Integrate the product catalogue.
+- Integrate customer enquiry forms.
+- Connect public website to Supabase.
+- Verify responsive layouts.
+
+### PHASE 3 – OWNER CRM FOUNDATION
+
+- Secure login.
+- Role-based access.
+- Dashboard.
+- Customers.
+- Leads.
+- Product management.
+
+### PHASE 4 – BUSINESS OPERATIONS
+
+- Inventory.
+- Suppliers.
+- Purchases.
+- Quotations.
+- Sales Orders.
+- Invoices.
+- Payments.
+
+### PHASE 5 – AUTOMATION & ANALYTICS
+
+- Follow-ups.
+- Tasks.
+- Notifications.
+- Communication history.
+- Reports.
+- Analytics.
+
+### PHASE 6 – SECURITY & FINAL TESTING
+
+- RLS policy verification.
+- Authentication testing.
+- Role permission testing.
+- Database consistency testing.
+- Financial calculation testing.
+- Inventory workflow testing.
+- Mobile responsiveness.
+- Performance optimization.
+- Error handling.
+
+At the end of each phase:
+
+1. Explain what was implemented.
+2. Identify files modified.
+3. Explain database changes.
+4. Identify environment variables required.
+5. Report completed functionality.
+6. Report remaining issues.
+7. Test the implemented functionality before proceeding.
+
+Do not claim a feature is complete if it has only been designed.
+
+---
+
+# PART 12 – FINAL ACCEPTANCE CRITERIA
+
+The project will be considered successful only when:
+
+1. The public website matches the supplied Google Stitch design.
+2. The website is responsive across desktop, tablet and mobile.
+3. Customers can submit genuine enquiries.
+4. Enquiries automatically appear inside the CRM.
+5. The owner can securely log in.
+6. Unauthorized users cannot access the CRM.
+7. Owner permissions are enforced on the backend.
+8. Customers can be managed properly.
+9. Products can be added, edited and published.
+10. Inventory changes are recorded accurately.
+11. Quotations can be created and exported as PDFs.
+12. Quotations can be converted into sales orders.
+13. Orders can be tracked.
+14. Invoices can be generated.
+15. Payments and outstanding balances are accurate.
+16. Suppliers and purchases can be managed.
+17. Tasks and follow-ups work.
+18. Reports use actual database information.
+19. All important actions are recorded in audit logs.
+20. Existing project functionality and records are preserved.
+
+## FINAL INSTRUCTION
+
+Build DECCAN ENTERPRISES as a complete, real-world business platform, not merely a website with an attractive admin dashboard.
+
+Think like an experienced software architect building a commercial B2B wholesale management system.
+
+Prioritize security, reliability, accurate financial records, inventory consistency, maintainability and excellent user experience.
+
+Start by auditing the existing project and supplied designs. Then implement Phase 1.
+
+Do not skip the audit, do not replace working features unnecessarily, and do not generate fake functionality to make the project appear complete.
