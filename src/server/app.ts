@@ -1,8 +1,7 @@
 import 'dotenv/config';
-import express, { type Express } from 'express';
-import fs from 'node:fs';
+import express, { type Express, type NextFunction, type Request, type Response } from 'express';
 import path from 'node:path';
-import { db, initSchema, UPLOADS_DIR } from './db.ts';
+import { ensureStoreReady, isMongoMode, readUploadedFile } from './store.ts';
 import { seedInitialData } from './seed.ts';
 import publicRoutes from './routes/public.ts';
 import authRoutes from './routes/auth.ts';
@@ -10,17 +9,22 @@ import crmRoutes from './routes/crm.ts';
 import catalogInventoryRoutes from './routes/catalogInventory.ts';
 import salesSystemRoutes from './routes/salesSystem.ts';
 
-let initialized = false;
-function ensureInitialized(): void {
-  if (initialized) return;
-  initSchema();
-  seedInitialData();
-  initialized = true;
+let initPromise: Promise<void> | null = null;
+
+export async function ensureInitialized(): Promise<void> {
+  if (!initPromise) {
+    initPromise = (async () => {
+      await ensureStoreReady();
+      await seedInitialData();
+    })().catch((err) => {
+      initPromise = null;
+      throw err;
+    });
+  }
+  return initPromise;
 }
 
 export function createApiApp(): Express {
-  ensureInitialized();
-
   const app = express();
   app.set('trust proxy', 1);
   app.use(express.json({ limit: '10mb' }));
@@ -32,8 +36,21 @@ export function createApiApp(): Express {
     next();
   });
 
-  // Serve uploaded product/brand images safely (disk first, SQLite fallback for serverless)
-  app.get('/uploads/:filename', (req, res) => {
+  // Ensure MongoDB Atlas / local fallback and seed data are ready before serving requests
+  app.use((req, res, next) => {
+    if (req.path === '/api/health') {
+      ensureInitialized()
+        .then(() => next())
+        .catch(() => next());
+      return;
+    }
+    ensureInitialized()
+      .then(() => next())
+      .catch(next);
+  });
+
+  // Serve uploaded product/brand images safely (MongoDB Atlas GridFS or local fallback)
+  app.get('/uploads/:filename', (req, res, next) => {
     const rawName = String(req.params['filename'] ?? '');
     const safeName = path.basename(rawName);
     if (!safeName || safeName !== rawName || safeName.startsWith('.')) {
@@ -41,25 +58,17 @@ export function createApiApp(): Express {
       return;
     }
 
-    const resolved = path.resolve(UPLOADS_DIR, safeName);
-    if (resolved.startsWith(UPLOADS_DIR + path.sep) && fs.existsSync(resolved)) {
-      res.sendFile(resolved);
-      return;
-    }
-
-    const row = db
-      .prepare(`SELECT mime_type, data_base64 FROM uploaded_files WHERE filename = ?`)
-      .get(safeName) as { mime_type: string; data_base64: string } | undefined;
-
-    if (!row) {
-      res.status(404).json({ error: 'File not found' });
-      return;
-    }
-
-    const buf = Buffer.from(row.data_base64, 'base64');
-    res.setHeader('Content-Type', row.mime_type);
-    res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
-    res.send(buf);
+    readUploadedFile(safeName)
+      .then((file) => {
+        if (!file) {
+          res.status(404).json({ error: 'File not found' });
+          return;
+        }
+        res.setHeader('Content-Type', file.mimeType);
+        res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+        res.send(file.buffer);
+      })
+      .catch(next);
   });
 
   // API Routes
@@ -69,13 +78,33 @@ export function createApiApp(): Express {
   app.use('/api/admin', catalogInventoryRoutes);
   app.use('/api/admin', salesSystemRoutes);
 
-  app.get('/api/health', (_req, res) => {
-    res.json({ status: 'ok', vercel: Boolean(process.env['VERCEL']) });
+  app.get('/api/health', async (_req, res) => {
+    try {
+      await ensureInitialized();
+      res.json({
+        status: 'ok',
+        storage: isMongoMode() ? 'mongodb-atlas' : 'local-fallback',
+        vercel: Boolean(process.env['VERCEL']),
+      });
+    } catch (err) {
+      res.status(503).json({
+        status: 'degraded',
+        storage: isMongoMode() ? 'mongodb-atlas' : 'local-fallback',
+        error: err instanceof Error ? err.message : 'Database connection failed',
+      });
+    }
   });
 
-  // JSON error handler for unmatched API routes
+  // JSON 404 handler for unmatched API routes
   app.use('/api', (_req, res) => {
     res.status(404).json({ error: 'API endpoint not found' });
+  });
+
+  // Express global error handler (handles rejected promises from async handlers)
+  app.use((err: unknown, req: Request, res: Response, _next: NextFunction) => {
+    console.error(`API error on ${req.method} ${req.path}:`, err);
+    if (res.headersSent) return;
+    res.status(500).json({ error: 'Internal server error' });
   });
 
   return app;

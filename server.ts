@@ -1,12 +1,20 @@
 import 'dotenv/config';
 import express from 'express';
 import path from 'node:path';
-import { createApiApp } from './src/server/app.ts';
+import { createApiApp, ensureInitialized } from './src/server/app.ts';
+import { isMongoMode } from './src/server/store.ts';
 
 const app = createApiApp();
 const PORT = Number(process.env['PORT'] ?? 3000);
 
 async function startServer(): Promise<void> {
+  try {
+    await ensureInitialized();
+    console.log(`DECCAN ENTERPRISES store initialized (${isMongoMode() ? 'MongoDB Atlas' : 'Local fallback'})`);
+  } catch (err) {
+    console.error('Database initialization warning on startup (will retry on incoming request):', err);
+  }
+
   if (process.env['NODE_ENV'] !== 'production') {
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({

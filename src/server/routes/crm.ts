@@ -1,212 +1,247 @@
 import { Router } from 'express';
 import { z } from 'zod';
-import { createNotification, db, logAudit, nextSequentialCode, withTransaction } from '../db.ts';
-import { type AuthRequest, requireAuth, requirePermission } from '../auth.ts';
+import {
+  escapeRegex,
+  findDocs,
+  findOneDoc,
+  insertDoc,
+  logAudit,
+  nextSequentialCode,
+  nowIso,
+  updateManyDocs,
+  updateOneDoc,
+  withStoreTransaction,
+} from '../store.ts';
+import { type AuthRequest, asyncHandler, requireAuth, requirePermission } from '../auth.ts';
 
 const router = Router();
 router.use(requireAuth);
 
 // --- DASHBOARD ANALYTICS (100% REAL DATABASE RECORDS) ---
-router.get('/dashboard', requirePermission('dashboard.view'), (req, res) => {
-  try {
+router.get(
+  '/dashboard',
+  requirePermission('dashboard.view'),
+  asyncHandler(async (req, res) => {
     const range = String(req.query['range'] ?? '30d');
     const daysMap: Record<string, number> = { '7d': 7, '30d': 30, '90d': 90, '365d': 365, all: 3650 };
     const days = daysMap[range] ?? 30;
     const cutoff = new Date(Date.now() - days * 86400000).toISOString().slice(0, 10);
     const monthStart = new Date(new Date().getFullYear(), new Date().getMonth(), 1).toISOString().slice(0, 10);
 
-    const revTotal = (
-      db.prepare(`SELECT COALESCE(SUM(grand_total), 0) as total FROM invoices WHERE status != 'Cancelled'`).get() as {
-        total: number;
+    const [
+      invoices,
+      orders,
+      orderItems,
+      customers,
+      leads,
+      quotations,
+      products,
+      categories,
+      auditLogs,
+      followups,
+    ] = await Promise.all([
+      findDocs('invoices'),
+      findDocs('sales_orders', {}, { sort: { id: -1 } }),
+      findDocs('sales_order_items'),
+      findDocs('customers'),
+      findDocs('leads', {}, { sort: { id: -1 } }),
+      findDocs('quotations'),
+      findDocs('products'),
+      findDocs('product_categories'),
+      findDocs('audit_logs', {}, { sort: { id: -1 }, limit: 10 }),
+      findDocs('lead_followups', { status: { $ne: 'Completed' } }, { sort: { scheduled_at: 1 }, limit: 8 }),
+    ]);
+
+    const activeInvoices = invoices.filter((i) => String(i['status']) !== 'Cancelled');
+    const revTotal = activeInvoices.reduce((s, i) => s + Number(i['grand_total'] ?? 0), 0);
+    const revMonthly = activeInvoices
+      .filter((i) => String(i['issue_date'] ?? '') >= monthStart)
+      .reduce((s, i) => s + Number(i['grand_total'] ?? 0), 0);
+
+    const totalSalesCount = orders.filter((o) => String(o['status']) !== 'Cancelled').length;
+    const activeCustomers = customers.filter((c) => Number(c['is_archived'] ?? 0) === 0);
+    const totalCustomers = activeCustomers.length;
+    const newCustomers = activeCustomers.filter((c) => String(c['created_at'] ?? '').slice(0, 10) >= monthStart).length;
+
+    const totalLeads = leads.length;
+    const pendingLeads = leads.filter((l) => !['Converted', 'Lost'].includes(String(l['status']))).length;
+    const convertedLeads = leads.filter((l) => String(l['status']) === 'Converted').length;
+
+    const pendingQuotations = quotations.filter((q) => ['Draft', 'Sent', 'Viewed'].includes(String(q['status']))).length;
+    const approvedQuotations = quotations.filter((q) =>
+      ['Accepted', 'Converted to Order'].includes(String(q['status'])),
+    ).length;
+
+    const totalOrders = orders.length;
+    const pendingOrders = orders.filter((o) =>
+      ['Pending', 'Confirmed', 'Processing', 'Ready for Dispatch'].includes(String(o['status'])),
+    ).length;
+    const completedOrders = orders.filter((o) => String(o['status']) === 'Delivered').length;
+
+    const outstandingPayments = invoices
+      .filter((i) => !['Cancelled', 'Paid'].includes(String(i['status'])))
+      .reduce((s, i) => s + Number(i['outstanding_amount'] ?? 0), 0);
+
+    const activeProducts = products.filter((p) => String(p['visibility']) !== 'Archived');
+    const lowStockProducts = activeProducts.filter(
+      (p) => Number(p['current_stock'] ?? 0) > 0 && Number(p['current_stock'] ?? 0) <= Number(p['min_stock_level'] ?? 0),
+    ).length;
+    const outOfStockProducts = activeProducts.filter((p) => Number(p['current_stock'] ?? 0) <= 0).length;
+
+    // Revenue Trend
+    const revByMonth = new Map<string, { period: string; revenue: number; collected: number; invoice_count: number }>();
+    for (const inv of activeInvoices) {
+      const issueDate = String(inv['issue_date'] ?? '');
+      if (issueDate < cutoff) continue;
+      const period = issueDate.slice(0, 7);
+      const cur = revByMonth.get(period) ?? { period, revenue: 0, collected: 0, invoice_count: 0 };
+      cur.revenue += Number(inv['grand_total'] ?? 0);
+      cur.collected += Number(inv['amount_paid'] ?? 0);
+      cur.invoice_count += 1;
+      revByMonth.set(period, cur);
+    }
+    const revenueTrend = Array.from(revByMonth.values()).sort((a, b) => a.period.localeCompare(b.period));
+
+    // Sales Performance
+    const salesByDate = new Map<string, { date: string; orders: number; total: number }>();
+    const nonCancelledOrderIds = new Set<number>();
+    const cutoffOrderIds = new Set<number>();
+    for (const o of orders) {
+      if (String(o['status']) === 'Cancelled') continue;
+      const oid = Number(o['id']);
+      nonCancelledOrderIds.add(oid);
+      const orderDate = String(o['order_date'] ?? '');
+      if (orderDate >= cutoff) {
+        cutoffOrderIds.add(oid);
+        const cur = salesByDate.get(orderDate) ?? { date: orderDate, orders: 0, total: 0 };
+        cur.orders += 1;
+        cur.total += Number(o['total_amount'] ?? 0);
+        salesByDate.set(orderDate, cur);
       }
-    ).total;
+    }
+    const salesPerformance = Array.from(salesByDate.values()).sort((a, b) => a.date.localeCompare(b.date));
 
-    const revMonthly = (
-      db
-        .prepare(
-          `SELECT COALESCE(SUM(grand_total), 0) as total FROM invoices WHERE status != 'Cancelled' AND issue_date >= ?`,
-        )
-        .get(monthStart) as { total: number }
-    ).total;
+    // Lead Pipeline
+    const leadPipeMap = new Map<string, number>();
+    for (const l of leads) {
+      const st = String(l['status'] ?? 'New Lead');
+      leadPipeMap.set(st, (leadPipeMap.get(st) ?? 0) + 1);
+    }
+    const leadPipeline = Array.from(leadPipeMap.entries()).map(([status, count]) => ({ status, count }));
 
-    const totalSalesCount = (
-      db.prepare(`SELECT COUNT(*) as cnt FROM sales_orders WHERE status != 'Cancelled'`).get() as { cnt: number }
-    ).cnt;
-
-    const totalCustomers = (
-      db.prepare(`SELECT COUNT(*) as cnt FROM customers WHERE is_archived = 0`).get() as { cnt: number }
-    ).cnt;
-
-    const newCustomers = (
-      db
-        .prepare(`SELECT COUNT(*) as cnt FROM customers WHERE is_archived = 0 AND date(created_at) >= ?`)
-        .get(monthStart) as { cnt: number }
-    ).cnt;
-
-    const totalLeads = (db.prepare(`SELECT COUNT(*) as cnt FROM leads`).get() as { cnt: number }).cnt;
-    const pendingLeads = (
-      db.prepare(`SELECT COUNT(*) as cnt FROM leads WHERE status NOT IN ('Converted', 'Lost')`).get() as { cnt: number }
-    ).cnt;
-    const convertedLeads = (
-      db.prepare(`SELECT COUNT(*) as cnt FROM leads WHERE status = 'Converted'`).get() as { cnt: number }
-    ).cnt;
-
-    const pendingQuotations = (
-      db.prepare(`SELECT COUNT(*) as cnt FROM quotations WHERE status IN ('Draft', 'Sent', 'Viewed')`).get() as {
-        cnt: number;
+    // Best Selling Products
+    const prodSalesMap = new Map<string, { name: string; quantity_sold: number; revenue: number }>();
+    const itemRevenueByProductId = new Map<number, number>();
+    for (const soi of orderItems) {
+      const oid = Number(soi['order_id']);
+      if (soi['product_id']) {
+        const pid = Number(soi['product_id']);
+        itemRevenueByProductId.set(pid, (itemRevenueByProductId.get(pid) ?? 0) + Number(soi['line_total'] ?? 0));
       }
-    ).cnt;
-    const approvedQuotations = (
-      db
-        .prepare(`SELECT COUNT(*) as cnt FROM quotations WHERE status IN ('Accepted', 'Converted to Order')`)
-        .get() as { cnt: number }
-    ).cnt;
+      if (!cutoffOrderIds.has(oid)) continue;
+      const name = String(soi['product_name'] ?? 'Product');
+      const cur = prodSalesMap.get(name) ?? { name, quantity_sold: 0, revenue: 0 };
+      cur.quantity_sold += Number(soi['quantity'] ?? 0);
+      cur.revenue += Number(soi['line_total'] ?? 0);
+      prodSalesMap.set(name, cur);
+    }
+    const bestSellingProducts = Array.from(prodSalesMap.values())
+      .sort((a, b) => b.revenue - a.revenue)
+      .slice(0, 6);
 
-    const totalOrders = (db.prepare(`SELECT COUNT(*) as cnt FROM sales_orders`).get() as { cnt: number }).cnt;
-    const pendingOrders = (
-      db
-        .prepare(
-          `SELECT COUNT(*) as cnt FROM sales_orders WHERE status IN ('Pending', 'Confirmed', 'Processing', 'Ready for Dispatch')`,
-        )
-        .get() as { cnt: number }
-    ).cnt;
-    const completedOrders = (
-      db.prepare(`SELECT COUNT(*) as cnt FROM sales_orders WHERE status = 'Delivered'`).get() as { cnt: number }
-    ).cnt;
+    // Category Performance
+    const categoryPerformance = categories
+      .map((pc) => {
+        const cid = Number(pc['id']);
+        const catProds = products.filter((p) => Number(p['category_id']) === cid);
+        const rev = catProds.reduce((s, p) => s + (itemRevenueByProductId.get(Number(p['id'])) ?? 0), 0);
+        return {
+          category: String(pc['name'] ?? 'Uncategorized'),
+          product_count: catProds.length,
+          revenue: rev,
+        };
+      })
+      .sort((a, b) => b.revenue - a.revenue || b.product_count - a.product_count);
 
-    const outstandingPayments = (
-      db
-        .prepare(
-          `SELECT COALESCE(SUM(outstanding_amount), 0) as total FROM invoices WHERE status NOT IN ('Cancelled', 'Paid')`,
-        )
-        .get() as { total: number }
-    ).total;
+    // Payment Status Overview
+    const payStatusMap = new Map<string, { status: string; count: number; total: number }>();
+    for (const inv of activeInvoices) {
+      const st = String(inv['status'] ?? 'Issued');
+      const cur = payStatusMap.get(st) ?? { status: st, count: 0, total: 0 };
+      cur.count += 1;
+      cur.total += Number(inv['grand_total'] ?? 0);
+      payStatusMap.set(st, cur);
+    }
+    const paymentStatusOverview = Array.from(payStatusMap.values());
 
-    const lowStockProducts = (
-      db
-        .prepare(
-          `SELECT COUNT(*) as cnt FROM products WHERE visibility != 'Archived' AND current_stock > 0 AND current_stock <= min_stock_level`,
-        )
-        .get() as { cnt: number }
-    ).cnt;
+    // Lookups for recent lists
+    const customerMap = new Map(customers.map((c) => [Number(c['id']), c]));
+    const leadMap = new Map(leads.map((l) => [Number(l['id']), l]));
 
-    const outOfStockProducts = (
-      db
-        .prepare(`SELECT COUNT(*) as cnt FROM products WHERE visibility != 'Archived' AND current_stock <= 0`)
-        .get() as { cnt: number }
-    ).cnt;
+    const recentOrders = orders.slice(0, 6).map((so) => {
+      const cust = customerMap.get(Number(so['customer_id']));
+      return {
+        id: so['id'],
+        order_number: so['order_number'],
+        status: so['status'],
+        payment_status: so['payment_status'],
+        total_amount: so['total_amount'],
+        order_date: so['order_date'],
+        customer_name: cust?.['name'] ?? '',
+        organization_name: cust?.['organization_name'] ?? '',
+      };
+    });
 
-    // Charts
-    const revenueTrend = db
-      .prepare(
-        `SELECT substr(issue_date, 1, 7) as period,
-                COALESCE(SUM(grand_total), 0) as revenue,
-                COALESCE(SUM(amount_paid), 0) as collected,
-                COUNT(*) as invoice_count
-         FROM invoices
-         WHERE status != 'Cancelled' AND issue_date >= ?
-         GROUP BY period
-         ORDER BY period ASC`,
-      )
-      .all(cutoff);
+    const recentEnquiries = leads.slice(0, 6).map((l) => ({
+      id: l['id'],
+      lead_code: l['lead_code'],
+      customer_name: l['customer_name'],
+      organization_name: l['organization_name'],
+      phone: l['phone'],
+      interested_products: l['interested_products'],
+      status: l['status'],
+      source: l['source'],
+      created_at: l['created_at'],
+    }));
 
-    const salesPerformance = db
-      .prepare(
-        `SELECT order_date as date,
-                COUNT(*) as orders,
-                COALESCE(SUM(total_amount), 0) as total
-         FROM sales_orders
-         WHERE status != 'Cancelled' AND order_date >= ?
-         GROUP BY order_date
-         ORDER BY order_date ASC`,
-      )
-      .all(cutoff);
+    const lowStockList = activeProducts
+      .filter((p) => Number(p['current_stock'] ?? 0) <= Number(p['min_stock_level'] ?? 0))
+      .sort((a, b) => Number(a['current_stock'] ?? 0) - Number(b['current_stock'] ?? 0))
+      .slice(0, 8)
+      .map((p) => ({
+        id: p['id'],
+        product_code: p['product_code'],
+        name: p['name'],
+        sku: p['sku'],
+        current_stock: p['current_stock'],
+        min_stock_level: p['min_stock_level'],
+        unit: p['unit'],
+      }));
 
-    const leadPipeline = db
-      .prepare(`SELECT status, COUNT(*) as count FROM leads GROUP BY status`)
-      .all();
+    const recentActivities = auditLogs.map((a) => ({
+      id: a['id'],
+      user_email: a['user_email'],
+      action: a['action'],
+      entity_type: a['entity_type'],
+      entity_id: a['entity_id'],
+      details: a['details'],
+      created_at: a['created_at'],
+    }));
 
-    const bestSellingProducts = db
-      .prepare(
-        `SELECT soi.product_name as name,
-                SUM(soi.quantity) as quantity_sold,
-                COALESCE(SUM(soi.line_total), 0) as revenue
-         FROM sales_order_items soi
-         INNER JOIN sales_orders so ON soi.order_id = so.id
-         WHERE so.status != 'Cancelled' AND so.order_date >= ?
-         GROUP BY soi.product_name
-         ORDER BY revenue DESC
-         LIMIT 6`,
-      )
-      .all(cutoff);
-
-    const categoryPerformance = db
-      .prepare(
-        `SELECT COALESCE(pc.name, 'Uncategorized') as category,
-                COUNT(DISTINCT p.id) as product_count,
-                COALESCE(SUM(soi.line_total), 0) as revenue
-         FROM product_categories pc
-         LEFT JOIN products p ON p.category_id = pc.id
-         LEFT JOIN sales_order_items soi ON soi.product_id = p.id
-         GROUP BY pc.id, pc.name
-         ORDER BY revenue DESC, product_count DESC`,
-      )
-      .all();
-
-    const paymentStatusOverview = db
-      .prepare(
-        `SELECT status, COUNT(*) as count, COALESCE(SUM(grand_total), 0) as total
-         FROM invoices
-         WHERE status != 'Cancelled'
-         GROUP BY status`,
-      )
-      .all();
-
-    const recentOrders = db
-      .prepare(
-        `SELECT so.id, so.order_number, so.status, so.payment_status, so.total_amount, so.order_date,
-                c.name as customer_name, c.organization_name
-         FROM sales_orders so
-         LEFT JOIN customers c ON so.customer_id = c.id
-         ORDER BY so.id DESC LIMIT 6`,
-      )
-      .all();
-
-    const recentEnquiries = db
-      .prepare(
-        `SELECT id, lead_code, customer_name, organization_name, phone, interested_products, status, source, created_at
-         FROM leads ORDER BY id DESC LIMIT 6`,
-      )
-      .all();
-
-    const lowStockList = db
-      .prepare(
-        `SELECT id, product_code, name, sku, current_stock, min_stock_level, unit
-         FROM products
-         WHERE visibility != 'Archived' AND current_stock <= min_stock_level
-         ORDER BY current_stock ASC LIMIT 8`,
-      )
-      .all();
-
-    const recentActivities = db
-      .prepare(
-        `SELECT id, user_email, action, entity_type, entity_id, details, created_at
-         FROM audit_logs ORDER BY id DESC LIMIT 10`,
-      )
-      .all();
-
-    const upcomingFollowups = db
-      .prepare(
-        `SELECT lf.id, lf.scheduled_at, lf.status, lf.notes,
-                l.lead_code, l.customer_name as lead_name,
-                c.customer_code, c.name as customer_name
-         FROM lead_followups lf
-         LEFT JOIN leads l ON lf.lead_id = l.id
-         LEFT JOIN customers c ON lf.customer_id = c.id
-         WHERE lf.status != 'Completed'
-         ORDER BY lf.scheduled_at ASC LIMIT 8`,
-      )
-      .all();
+    const upcomingFollowups = followups.map((lf) => {
+      const lead = lf['lead_id'] ? leadMap.get(Number(lf['lead_id'])) : undefined;
+      const cust = lf['customer_id'] ? customerMap.get(Number(lf['customer_id'])) : undefined;
+      return {
+        id: lf['id'],
+        scheduled_at: lf['scheduled_at'],
+        status: lf['status'],
+        notes: lf['notes'],
+        lead_code: lead?.['lead_code'] ?? null,
+        lead_name: lead?.['customer_name'] ?? null,
+        customer_code: cust?.['customer_code'] ?? null,
+        customer_name: cust?.['name'] ?? null,
+      };
+    });
 
     res.json({
       stats: {
@@ -243,11 +278,8 @@ router.get('/dashboard', requirePermission('dashboard.view'), (req, res) => {
         upcomingFollowups,
       },
     });
-  } catch (err) {
-    console.error('Dashboard stats failed:', err);
-    res.status(500).json({ error: 'Unable to load dashboard analytics' });
-  }
-});
+  }),
+);
 
 // --- LEADS CRM ---
 const leadSchema = z.object({
@@ -273,299 +305,277 @@ const leadSchema = z.object({
   notes: z.string().trim().max(2000).optional().default(''),
 });
 
-router.get('/leads', requirePermission('leads.manage'), (req, res) => {
-  const search = String(req.query['search'] ?? '').trim();
-  const status = String(req.query['status'] ?? '').trim();
-  const source = String(req.query['source'] ?? '').trim();
-  const priority = String(req.query['priority'] ?? '').trim();
-  const page = Math.max(1, Number(req.query['page'] ?? 1));
-  const limit = Math.min(100, Math.max(1, Number(req.query['limit'] ?? 25)));
-  const offset = (page - 1) * limit;
+router.get(
+  '/leads',
+  requirePermission('leads.manage'),
+  asyncHandler(async (req, res) => {
+    const search = String(req.query['search'] ?? '').trim();
+    const status = String(req.query['status'] ?? '').trim();
+    const source = String(req.query['source'] ?? '').trim();
+    const priority = String(req.query['priority'] ?? '').trim();
+    const page = Math.max(1, Number(req.query['page'] ?? 1));
+    const limit = Math.min(100, Math.max(1, Number(req.query['limit'] ?? 25)));
+    const skip = (page - 1) * limit;
 
-  const where: string[] = [];
-  const params: unknown[] = [];
-
-  if (search) {
-    where.push(
-      `(l.lead_code LIKE ? OR l.customer_name LIKE ? OR l.organization_name LIKE ? OR l.phone LIKE ? OR l.interested_products LIKE ?)`,
-    );
-    const pattern = `%${search}%`;
-    params.push(pattern, pattern, pattern, pattern, pattern);
-  }
-  if (status) {
-    where.push(`l.status = ?`);
-    params.push(status);
-  }
-  if (source) {
-    where.push(`l.source = ?`);
-    params.push(source);
-  }
-  if (priority) {
-    where.push(`l.priority = ?`);
-    params.push(priority);
-  }
-
-  const whereSql = where.length ? `WHERE ${where.join(' AND ')}` : '';
-  const totalRow = db.prepare(`SELECT COUNT(*) as cnt FROM leads l ${whereSql}`).get(...params) as { cnt: number };
-
-  const rows = db
-    .prepare(
-      `SELECT l.*, u.full_name as assigned_user_name
-       FROM leads l
-       LEFT JOIN users u ON l.assigned_user_id = u.id
-       ${whereSql}
-       ORDER BY l.id DESC
-       LIMIT ? OFFSET ?`,
-    )
-    .all(...params, limit, offset);
-
-  res.json({ leads: rows, total: totalRow.cnt, page, limit });
-});
-
-router.post('/leads', requirePermission('leads.manage'), (req: AuthRequest, res) => {
-  const parsed = leadSchema.safeParse(req.body);
-  if (!parsed.success) {
-    res.status(400).json({ error: parsed.error.issues[0]?.message ?? 'Invalid lead payload' });
-    return;
-  }
-  const d = parsed.data;
-  const created = withTransaction(() => {
-    const leadCode = nextSequentialCode('DE-LD-', 'leads', 'lead_code');
-    const info = db
-      .prepare(
-        `INSERT INTO leads (
-          lead_code, customer_name, organization_name, phone, email, location,
-          interested_products, quantity_required, message, source, status, priority,
-          assigned_user_id, follow_up_date, notes
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      )
-      .run(
-        leadCode,
-        d.customer_name,
-        d.organization_name,
-        d.phone,
-        d.email,
-        d.location,
-        d.interested_products,
-        d.quantity_required,
-        d.message,
-        d.source,
-        d.status,
-        d.priority,
-        d.assigned_user_id ?? req.authUser!.id,
-        d.follow_up_date ?? null,
-        d.notes,
-      );
-    const id = Number(info.lastInsertRowid);
-    db.prepare(`INSERT INTO lead_activities (lead_id, user_id, action, details) VALUES (?, ?, ?, ?)`).run(
-      id,
-      req.authUser!.id,
-      'Lead Created',
-      `Added via ${d.source} by ${req.authUser!.full_name}`,
-    );
-    logAudit(req.authUser!.id, req.authUser!.email, 'CREATE_LEAD', 'leads', id, leadCode);
-    return db.prepare(`SELECT * FROM leads WHERE id = ?`).get(id);
-  });
-  res.status(201).json({ lead: created });
-});
-
-router.get('/leads/:id', requirePermission('leads.manage'), (req, res) => {
-  const id = Number(req.params['id']);
-  const lead = db
-    .prepare(
-      `SELECT l.*, u.full_name as assigned_user_name
-       FROM leads l LEFT JOIN users u ON l.assigned_user_id = u.id
-       WHERE l.id = ?`,
-    )
-    .get(id);
-  if (!lead) {
-    res.status(404).json({ error: 'Lead not found' });
-    return;
-  }
-  const activities = db
-    .prepare(
-      `SELECT la.*, u.full_name as user_name FROM lead_activities la
-       LEFT JOIN users u ON la.user_id = u.id WHERE la.lead_id = ? ORDER BY la.id DESC`,
-    )
-    .all(id);
-  const followups = db
-    .prepare(`SELECT * FROM lead_followups WHERE lead_id = ? ORDER BY scheduled_at DESC`)
-    .all(id);
-  const communications = db
-    .prepare(`SELECT * FROM communications WHERE lead_id = ? ORDER BY communicated_at DESC`)
-    .all(id);
-  res.json({ lead, activities, followups, communications });
-});
-
-router.patch('/leads/:id', requirePermission('leads.manage'), (req: AuthRequest, res) => {
-  const id = Number(req.params['id']);
-  const existing = db.prepare(`SELECT * FROM leads WHERE id = ?`).get(id) as Record<string, unknown> | undefined;
-  if (!existing) {
-    res.status(404).json({ error: 'Lead not found' });
-    return;
-  }
-  const partial = leadSchema.partial().safeParse(req.body);
-  if (!partial.success) {
-    res.status(400).json({ error: partial.error.issues[0]?.message ?? 'Invalid update payload' });
-    return;
-  }
-  const d = partial.data;
-  const updated = withTransaction(() => {
-    const merged = {
-      customer_name: d.customer_name ?? existing['customer_name'],
-      organization_name: d.organization_name ?? existing['organization_name'],
-      phone: d.phone ?? existing['phone'],
-      email: d.email ?? existing['email'],
-      location: d.location ?? existing['location'],
-      interested_products: d.interested_products ?? existing['interested_products'],
-      quantity_required: d.quantity_required ?? existing['quantity_required'],
-      message: d.message ?? existing['message'],
-      source: d.source ?? existing['source'],
-      status: d.status ?? existing['status'],
-      priority: d.priority ?? existing['priority'],
-      assigned_user_id: d.assigned_user_id !== undefined ? d.assigned_user_id : existing['assigned_user_id'],
-      follow_up_date: d.follow_up_date !== undefined ? d.follow_up_date : existing['follow_up_date'],
-      notes: d.notes ?? existing['notes'],
-    };
-
-    db.prepare(
-      `UPDATE leads SET
-        customer_name = ?, organization_name = ?, phone = ?, email = ?, location = ?,
-        interested_products = ?, quantity_required = ?, message = ?, source = ?, status = ?,
-        priority = ?, assigned_user_id = ?, follow_up_date = ?, notes = ?, updated_at = datetime('now')
-       WHERE id = ?`,
-    ).run(
-      merged.customer_name,
-      merged.organization_name,
-      merged.phone,
-      merged.email,
-      merged.location,
-      merged.interested_products,
-      merged.quantity_required,
-      merged.message,
-      merged.source,
-      merged.status,
-      merged.priority,
-      merged.assigned_user_id,
-      merged.follow_up_date,
-      merged.notes,
-      id,
-    );
-
-    if (d.status && d.status !== existing['status']) {
-      db.prepare(`INSERT INTO lead_activities (lead_id, user_id, action, details) VALUES (?, ?, ?, ?)`).run(
-        id,
-        req.authUser!.id,
-        'Status Changed',
-        `${String(existing['status'])} → ${d.status}`,
-      );
+    const filter: Record<string, unknown> = {};
+    if (status) filter['status'] = status;
+    if (source) filter['source'] = source;
+    if (priority) filter['priority'] = priority;
+    if (search) {
+      const rx = escapeRegex(search);
+      filter['$or'] = [
+        { lead_code: rx },
+        { customer_name: rx },
+        { organization_name: rx },
+        { phone: rx },
+        { interested_products: rx },
+      ];
     }
-    logAudit(req.authUser!.id, req.authUser!.email, 'UPDATE_LEAD', 'leads', id, `Status: ${String(merged.status)}`);
-    return db.prepare(`SELECT * FROM leads WHERE id = ?`).get(id);
-  });
-  res.json({ lead: updated });
-});
 
-router.post('/leads/:id/activities', requirePermission('leads.manage'), (req: AuthRequest, res) => {
-  const id = Number(req.params['id']);
-  const action = String(req.body?.action ?? 'Note Added').trim();
-  const details = String(req.body?.details ?? '').trim();
-  if (!details) {
-    res.status(400).json({ error: 'Activity note is required' });
-    return;
-  }
-  db.prepare(`INSERT INTO lead_activities (lead_id, user_id, action, details) VALUES (?, ?, ?, ?)`).run(
-    id,
-    req.authUser!.id,
-    action,
-    details,
-  );
-  res.status(201).json({ success: true });
-});
+    const [allMatched, users] = await Promise.all([
+      findDocs('leads', filter, { sort: { id: -1 } }),
+      findDocs('users'),
+    ]);
+    const userMap = new Map(users.map((u) => [Number(u['id']), String(u['full_name'] ?? '')]));
+    const total = allMatched.length;
+    const sliced = allMatched.slice(skip, skip + limit).map((l) => ({
+      ...l,
+      assigned_user_name: l['assigned_user_id'] ? userMap.get(Number(l['assigned_user_id'])) ?? null : null,
+    }));
 
-router.post('/leads/:id/convert', requirePermission('leads.manage'), (req: AuthRequest, res) => {
-  const id = Number(req.params['id']);
-  const customerType = String(req.body?.customer_type ?? 'Hospital');
+    res.json({ leads: sliced, total, page, limit });
+  }),
+);
 
-  try {
-    const result = withTransaction(() => {
-      const lead = db.prepare(`SELECT * FROM leads WHERE id = ?`).get(id) as Record<string, unknown> | undefined;
-      if (!lead) throw new Error('LEAD_NOT_FOUND');
-
-      if (lead['converted_customer_id']) {
-        const existingCustomer = db
-          .prepare(`SELECT * FROM customers WHERE id = ?`)
-          .get(Number(lead['converted_customer_id']));
-        return { customer: existingCustomer, alreadyConverted: true };
-      }
-
-      // Duplicate check by normalized phone or email
-      const phoneDigits = String(lead['phone'] ?? '').replace(/\D/g, '').slice(-10);
-      const email = String(lead['email'] ?? '').trim().toLowerCase();
-      let existingMatch = phoneDigits
-        ? (db
-            .prepare(`SELECT * FROM customers WHERE replace(replace(phone, ' ', ''), '+', '') LIKE ? AND is_archived = 0`)
-            .get(`%${phoneDigits}`) as Record<string, unknown> | undefined)
-        : undefined;
-      if (!existingMatch && email) {
-        existingMatch = db
-          .prepare(`SELECT * FROM customers WHERE lower(email) = ? AND is_archived = 0`)
-          .get(email) as Record<string, unknown> | undefined;
-      }
-
-      let customerId: number;
-      if (existingMatch && !req.body?.force_new) {
-        customerId = Number(existingMatch['id']);
-      } else {
-        const code = nextSequentialCode('DE-CUS-', 'customers', 'customer_code');
-        const insertCust = db
-          .prepare(
-            `INSERT INTO customers (
-              customer_code, name, organization_name, customer_type, phone, email,
-              billing_address, shipping_address, city, state, notes, source_lead_id
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'Maharashtra', ?, ?)`,
-          )
-          .run(
-            code,
-            String(lead['customer_name']),
-            String(lead['organization_name'] ?? ''),
-            customerType,
-            String(lead['phone']),
-            String(lead['email'] ?? ''),
-            String(lead['location'] ?? ''),
-            String(lead['location'] ?? ''),
-            String(lead['location'] ?? ''),
-            `Converted from Lead ${String(lead['lead_code'])}. Interested in: ${String(lead['interested_products'] ?? '')}`,
-            id,
-          );
-        customerId = Number(insertCust.lastInsertRowid);
-      }
-
-      db.prepare(
-        `UPDATE leads SET status = 'Converted', converted_customer_id = ?, updated_at = datetime('now') WHERE id = ?`,
-      ).run(customerId, id);
-
-      db.prepare(`INSERT INTO lead_activities (lead_id, user_id, action, details) VALUES (?, ?, ?, ?)`).run(
-        id,
-        req.authUser!.id,
-        'Converted to Customer',
-        `Linked to Customer #${customerId}`,
-      );
-
-      logAudit(req.authUser!.id, req.authUser!.email, 'CONVERT_LEAD', 'leads', id, `Customer ID ${customerId}`);
-      const customer = db.prepare(`SELECT * FROM customers WHERE id = ?`).get(customerId);
-      return { customer, alreadyConverted: false };
+router.post(
+  '/leads',
+  requirePermission('leads.manage'),
+  asyncHandler(async (req: AuthRequest, res) => {
+    const parsed = leadSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: parsed.error.issues[0]?.message ?? 'Invalid lead payload' });
+      return;
+    }
+    const d = parsed.data;
+    const created = await withStoreTransaction(async () => {
+      const leadCode = await nextSequentialCode('DE-LD-', 'leads');
+      const now = nowIso();
+      const lead = await insertDoc('leads', {
+        lead_code: leadCode,
+        customer_name: d.customer_name,
+        organization_name: d.organization_name,
+        phone: d.phone,
+        email: d.email,
+        location: d.location,
+        interested_products: d.interested_products,
+        quantity_required: d.quantity_required,
+        message: d.message,
+        source: d.source,
+        status: d.status,
+        priority: d.priority,
+        assigned_user_id: d.assigned_user_id ?? req.authUser!.id,
+        follow_up_date: d.follow_up_date ?? null,
+        notes: d.notes,
+        converted_customer_id: null,
+        created_at: now,
+        updated_at: now,
+      });
+      const id = Number(lead['id']);
+      await insertDoc('lead_activities', {
+        lead_id: id,
+        user_id: req.authUser!.id,
+        action: 'Lead Created',
+        details: `Added via ${d.source} by ${req.authUser!.full_name}`,
+        created_at: now,
+      });
+      await logAudit(req.authUser!.id, req.authUser!.email, 'CREATE_LEAD', 'leads', id, leadCode);
+      return lead;
     });
-    res.json(result);
-  } catch (err) {
-    if (err instanceof Error && err.message === 'LEAD_NOT_FOUND') {
+    res.status(201).json({ lead: created });
+  }),
+);
+
+router.get(
+  '/leads/:id',
+  requirePermission('leads.manage'),
+  asyncHandler(async (req, res) => {
+    const id = Number(req.params['id']);
+    const lead = await findOneDoc('leads', { id });
+    if (!lead) {
       res.status(404).json({ error: 'Lead not found' });
       return;
     }
-    console.error('Lead conversion failed:', err);
-    res.status(500).json({ error: 'Unable to convert lead' });
-  }
-});
+    const [users, rawActivities, followups, communications] = await Promise.all([
+      findDocs('users'),
+      findDocs('lead_activities', { lead_id: id }, { sort: { id: -1 } }),
+      findDocs('lead_followups', { lead_id: id }, { sort: { scheduled_at: -1 } }),
+      findDocs('communications', { lead_id: id }, { sort: { communicated_at: -1 } }),
+    ]);
+    const userMap = new Map(users.map((u) => [Number(u['id']), String(u['full_name'] ?? '')]));
+    const leadOut = {
+      ...lead,
+      assigned_user_name: lead['assigned_user_id'] ? userMap.get(Number(lead['assigned_user_id'])) ?? null : null,
+    };
+    const activities = rawActivities.map((a) => ({
+      ...a,
+      user_name: a['user_id'] ? userMap.get(Number(a['user_id'])) ?? null : null,
+    }));
+
+    res.json({ lead: leadOut, activities, followups, communications });
+  }),
+);
+
+router.patch(
+  '/leads/:id',
+  requirePermission('leads.manage'),
+  asyncHandler(async (req: AuthRequest, res) => {
+    const id = Number(req.params['id']);
+    const existing = await findOneDoc('leads', { id });
+    if (!existing) {
+      res.status(404).json({ error: 'Lead not found' });
+      return;
+    }
+    const partial = leadSchema.partial().safeParse(req.body);
+    if (!partial.success) {
+      res.status(400).json({ error: partial.error.issues[0]?.message ?? 'Invalid update payload' });
+      return;
+    }
+    const d = partial.data;
+    const updated = await withStoreTransaction(async () => {
+      const now = nowIso();
+      const updateFields = {
+        customer_name: d.customer_name ?? existing['customer_name'],
+        organization_name: d.organization_name ?? existing['organization_name'],
+        phone: d.phone ?? existing['phone'],
+        email: d.email ?? existing['email'],
+        location: d.location ?? existing['location'],
+        interested_products: d.interested_products ?? existing['interested_products'],
+        quantity_required: d.quantity_required ?? existing['quantity_required'],
+        message: d.message ?? existing['message'],
+        source: d.source ?? existing['source'],
+        status: d.status ?? existing['status'],
+        priority: d.priority ?? existing['priority'],
+        assigned_user_id: d.assigned_user_id !== undefined ? d.assigned_user_id : existing['assigned_user_id'],
+        follow_up_date: d.follow_up_date !== undefined ? d.follow_up_date : existing['follow_up_date'],
+        notes: d.notes ?? existing['notes'],
+        updated_at: now,
+      };
+      await updateOneDoc('leads', { id }, updateFields);
+      if (d.status && d.status !== existing['status']) {
+        await insertDoc('lead_activities', {
+          lead_id: id,
+          user_id: req.authUser!.id,
+          action: 'Status Changed',
+          details: `${String(existing['status'])} → ${d.status}`,
+          created_at: now,
+        });
+      }
+      await logAudit(req.authUser!.id, req.authUser!.email, 'UPDATE_LEAD', 'leads', id, `Status: ${String(updateFields.status)}`);
+      return findOneDoc('leads', { id });
+    });
+    res.json({ lead: updated });
+  }),
+);
+
+router.post(
+  '/leads/:id/activities',
+  requirePermission('leads.manage'),
+  asyncHandler(async (req: AuthRequest, res) => {
+    const id = Number(req.params['id']);
+    const action = String(req.body?.action ?? 'Note Added').trim();
+    const details = String(req.body?.details ?? '').trim();
+    if (!details) {
+      res.status(400).json({ error: 'Activity note is required' });
+      return;
+    }
+    await insertDoc('lead_activities', {
+      lead_id: id,
+      user_id: req.authUser!.id,
+      action,
+      details,
+      created_at: nowIso(),
+    });
+    res.status(201).json({ success: true });
+  }),
+);
+
+router.post(
+  '/leads/:id/convert',
+  requirePermission('leads.manage'),
+  asyncHandler(async (req: AuthRequest, res) => {
+    const id = Number(req.params['id']);
+    const customerType = String(req.body?.customer_type ?? 'Hospital');
+
+    try {
+      const result = await withStoreTransaction(async () => {
+        const lead = await findOneDoc('leads', { id });
+        if (!lead) throw new Error('LEAD_NOT_FOUND');
+
+        if (lead['converted_customer_id']) {
+          const existingCustomer = await findOneDoc('customers', { id: Number(lead['converted_customer_id']) });
+          return { customer: existingCustomer, alreadyConverted: true };
+        }
+
+        const phoneDigits = String(lead['phone'] ?? '').replace(/\D/g, '').slice(-10);
+        const email = String(lead['email'] ?? '').trim().toLowerCase();
+        const activeCustomers = await findDocs('customers', { is_archived: 0 });
+        let existingMatch = phoneDigits
+          ? activeCustomers.find((c) => String(c['phone'] ?? '').replace(/\D/g, '').endsWith(phoneDigits))
+          : undefined;
+        if (!existingMatch && email) {
+          existingMatch = activeCustomers.find((c) => String(c['email'] ?? '').trim().toLowerCase() === email);
+        }
+
+        let customerId: number;
+        const now = nowIso();
+        if (existingMatch && !req.body?.force_new) {
+          customerId = Number(existingMatch['id']);
+        } else {
+          const code = await nextSequentialCode('DE-CUS-', 'customers');
+          const createdCust = await insertDoc('customers', {
+            customer_code: code,
+            name: String(lead['customer_name']),
+            organization_name: String(lead['organization_name'] ?? ''),
+            customer_type: customerType,
+            phone: String(lead['phone']),
+            email: String(lead['email'] ?? ''),
+            gstin: '',
+            billing_address: String(lead['location'] ?? ''),
+            shipping_address: String(lead['location'] ?? ''),
+            city: String(lead['location'] ?? ''),
+            state: 'Maharashtra',
+            pin_code: '',
+            notes: `Converted from Lead ${String(lead['lead_code'])}. Interested in: ${String(lead['interested_products'] ?? '')}`,
+            source_lead_id: id,
+            is_archived: 0,
+            created_at: now,
+            updated_at: now,
+          });
+          customerId = Number(createdCust['id']);
+        }
+
+        await updateOneDoc('leads', { id }, { status: 'Converted', converted_customer_id: customerId, updated_at: now });
+        await insertDoc('lead_activities', {
+          lead_id: id,
+          user_id: req.authUser!.id,
+          action: 'Converted to Customer',
+          details: `Linked to Customer #${customerId}`,
+          created_at: now,
+        });
+        await logAudit(req.authUser!.id, req.authUser!.email, 'CONVERT_LEAD', 'leads', id, `Customer ID ${customerId}`);
+        const customer = await findOneDoc('customers', { id: customerId });
+        return { customer, alreadyConverted: false };
+      });
+      res.json(result);
+    } catch (err) {
+      if (err instanceof Error && err.message === 'LEAD_NOT_FOUND') {
+        res.status(404).json({ error: 'Lead not found' });
+        return;
+      }
+      throw err;
+    }
+  }),
+);
 
 // --- CUSTOMERS ---
 const customerSchema = z.object({
@@ -586,401 +596,523 @@ const customerSchema = z.object({
   notes: z.string().trim().max(2000).optional().default(''),
 });
 
-router.get('/customers', requirePermission('customers.manage'), (req, res) => {
-  const search = String(req.query['search'] ?? '').trim();
-  const type = String(req.query['type'] ?? '').trim();
-  const archived = req.query['archived'] === '1' ? 1 : 0;
+router.get(
+  '/customers',
+  requirePermission('customers.manage'),
+  asyncHandler(async (req, res) => {
+    const search = String(req.query['search'] ?? '').trim();
+    const type = String(req.query['type'] ?? '').trim();
+    const archived = req.query['archived'] === '1' ? 1 : 0;
 
-  const where: string[] = [`c.is_archived = ?`];
-  const params: unknown[] = [archived];
-
-  if (search) {
-    where.push(
-      `(c.customer_code LIKE ? OR c.name LIKE ? OR c.organization_name LIKE ? OR c.phone LIKE ? OR c.city LIKE ?)`,
-    );
-    const pat = `%${search}%`;
-    params.push(pat, pat, pat, pat, pat);
-  }
-  if (type) {
-    where.push(`c.customer_type = ?`);
-    params.push(type);
-  }
-
-  const rows = db
-    .prepare(
-      `SELECT c.*,
-              COALESCE((SELECT SUM(i.outstanding_amount) FROM invoices i WHERE i.customer_id = c.id AND i.status NOT IN ('Cancelled', 'Paid')), 0) as outstanding_balance,
-              (SELECT COUNT(*) FROM sales_orders so WHERE so.customer_id = c.id) as order_count
-       FROM customers c
-       WHERE ${where.join(' AND ')}
-       ORDER BY c.id DESC`,
-    )
-    .all(...params);
-
-  res.json({ customers: rows });
-});
-
-router.post('/customers', requirePermission('customers.manage'), (req: AuthRequest, res) => {
-  const parsed = customerSchema.safeParse(req.body);
-  if (!parsed.success) {
-    res.status(400).json({ error: parsed.error.issues[0]?.message ?? 'Invalid customer details' });
-    return;
-  }
-  const d = parsed.data;
-  const duplicate = db
-    .prepare(`SELECT id, customer_code, name FROM customers WHERE phone = ? AND is_archived = 0`)
-    .get(d.phone) as { id: number; customer_code: string; name: string } | undefined;
-  if (duplicate) {
-    res.status(409).json({
-      error: `Customer with phone ${d.phone} already exists (${duplicate.customer_code} · ${duplicate.name})`,
-    });
-    return;
-  }
-
-  const code = nextSequentialCode('DE-CUS-', 'customers', 'customer_code');
-  const info = db
-    .prepare(
-      `INSERT INTO customers (
-        customer_code, name, organization_name, customer_type, phone, email, gstin,
-        billing_address, shipping_address, city, state, pin_code, notes
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    )
-    .run(
-      code,
-      d.name,
-      d.organization_name,
-      d.customer_type,
-      d.phone,
-      d.email,
-      d.gstin.toUpperCase(),
-      d.billing_address,
-      d.shipping_address || d.billing_address,
-      d.city,
-      d.state,
-      d.pin_code,
-      d.notes,
-    );
-  const id = Number(info.lastInsertRowid);
-  logAudit(req.authUser!.id, req.authUser!.email, 'CREATE_CUSTOMER', 'customers', id, `${code} · ${d.name}`);
-  const customer = db.prepare(`SELECT * FROM customers WHERE id = ?`).get(id);
-  res.status(201).json({ customer });
-});
-
-router.get('/customers/:id', requirePermission('customers.manage'), (req, res) => {
-  const id = Number(req.params['id']);
-  const customer = db.prepare(`SELECT * FROM customers WHERE id = ?`).get(id);
-  if (!customer) {
-    res.status(404).json({ error: 'Customer not found' });
-    return;
-  }
-  const orders = db
-    .prepare(`SELECT * FROM sales_orders WHERE customer_id = ? ORDER BY id DESC`)
-    .all(id);
-  const quotations = db
-    .prepare(`SELECT * FROM quotations WHERE customer_id = ? ORDER BY id DESC`)
-    .all(id);
-  const invoices = db
-    .prepare(`SELECT * FROM invoices WHERE customer_id = ? ORDER BY id DESC`)
-    .all(id);
-  const payments = db
-    .prepare(`SELECT * FROM payments WHERE customer_id = ? ORDER BY id DESC`)
-    .all(id);
-  const enquiries = db
-    .prepare(`SELECT * FROM leads WHERE converted_customer_id = ? OR id = (SELECT source_lead_id FROM customers WHERE id = ?) ORDER BY id DESC`)
-    .all(id, id);
-  const communications = db
-    .prepare(`SELECT c.*, u.full_name as user_name FROM communications c LEFT JOIN users u ON c.user_id = u.id WHERE c.customer_id = ? ORDER BY c.communicated_at DESC`)
-    .all(id);
-  const followups = db
-    .prepare(`SELECT * FROM lead_followups WHERE customer_id = ? ORDER BY scheduled_at DESC`)
-    .all(id);
-  const outstandingRow = db
-    .prepare(
-      `SELECT COALESCE(SUM(outstanding_amount), 0) as outstanding FROM invoices WHERE customer_id = ? AND status NOT IN ('Cancelled', 'Paid')`,
-    )
-    .get(id) as { outstanding: number };
-
-  res.json({
-    customer,
-    outstandingBalance: outstandingRow.outstanding,
-    orders,
-    quotations,
-    invoices,
-    payments,
-    enquiries,
-    communications,
-    followups,
-  });
-});
-
-router.patch('/customers/:id', requirePermission('customers.manage'), (req: AuthRequest, res) => {
-  const id = Number(req.params['id']);
-  const existing = db.prepare(`SELECT * FROM customers WHERE id = ?`).get(id) as Record<string, unknown> | undefined;
-  if (!existing) {
-    res.status(404).json({ error: 'Customer not found' });
-    return;
-  }
-  const parsed = customerSchema.partial().safeParse(req.body);
-  if (!parsed.success) {
-    res.status(400).json({ error: parsed.error.issues[0]?.message ?? 'Invalid customer update' });
-    return;
-  }
-  const d = parsed.data;
-  db.prepare(
-    `UPDATE customers SET
-      name = ?, organization_name = ?, customer_type = ?, phone = ?, email = ?, gstin = ?,
-      billing_address = ?, shipping_address = ?, city = ?, state = ?, pin_code = ?, notes = ?,
-      updated_at = datetime('now')
-     WHERE id = ?`,
-  ).run(
-    d.name ?? existing['name'],
-    d.organization_name ?? existing['organization_name'],
-    d.customer_type ?? existing['customer_type'],
-    d.phone ?? existing['phone'],
-    d.email ?? existing['email'],
-    (d.gstin ?? String(existing['gstin'] ?? '')).toUpperCase(),
-    d.billing_address ?? existing['billing_address'],
-    d.shipping_address ?? existing['shipping_address'],
-    d.city ?? existing['city'],
-    d.state ?? existing['state'],
-    d.pin_code ?? existing['pin_code'],
-    d.notes ?? existing['notes'],
-    id,
-  );
-  logAudit(req.authUser!.id, req.authUser!.email, 'UPDATE_CUSTOMER', 'customers', id, String(d.name ?? existing['name']));
-  res.json({ customer: db.prepare(`SELECT * FROM customers WHERE id = ?`).get(id) });
-});
-
-router.post('/customers/:id/archive', requirePermission('customers.manage'), (req: AuthRequest, res) => {
-  const id = Number(req.params['id']);
-  const archive = req.body?.archived === false ? 0 : 1;
-  db.prepare(`UPDATE customers SET is_archived = ?, updated_at = datetime('now') WHERE id = ?`).run(archive, id);
-  logAudit(req.authUser!.id, req.authUser!.email, archive ? 'ARCHIVE_CUSTOMER' : 'RESTORE_CUSTOMER', 'customers', id);
-  res.json({ success: true });
-});
-
-router.post('/customers/import', requirePermission('customers.manage'), (req: AuthRequest, res) => {
-  const rows = Array.isArray(req.body?.rows) ? req.body.rows : [];
-  if (!rows.length) {
-    res.status(400).json({ error: 'No customer rows supplied' });
-    return;
-  }
-  let imported = 0;
-  let skipped = 0;
-  withTransaction(() => {
-    for (const raw of rows) {
-      const parsed = customerSchema.safeParse(raw);
-      if (!parsed.success) {
-        skipped++;
-        continue;
-      }
-      const d = parsed.data;
-      const dup = db.prepare(`SELECT id FROM customers WHERE phone = ?`).get(d.phone);
-      if (dup) {
-        skipped++;
-        continue;
-      }
-      const code = nextSequentialCode('DE-CUS-', 'customers', 'customer_code');
-      db.prepare(
-        `INSERT INTO customers (customer_code, name, organization_name, customer_type, phone, email, gstin, billing_address, shipping_address, city, state, pin_code, notes)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      ).run(
-        code,
-        d.name,
-        d.organization_name,
-        d.customer_type,
-        d.phone,
-        d.email,
-        d.gstin,
-        d.billing_address,
-        d.shipping_address || d.billing_address,
-        d.city,
-        d.state,
-        d.pin_code,
-        d.notes,
-      );
-      imported++;
+    const filter: Record<string, unknown> = { is_archived: archived };
+    if (type) filter['customer_type'] = type;
+    if (search) {
+      const rx = escapeRegex(search);
+      filter['$or'] = [
+        { customer_code: rx },
+        { name: rx },
+        { organization_name: rx },
+        { phone: rx },
+        { city: rx },
+      ];
     }
-  });
-  logAudit(req.authUser!.id, req.authUser!.email, 'IMPORT_CUSTOMERS', 'customers', '', `Imported ${imported}, skipped ${skipped}`);
-  res.json({ imported, skipped });
-});
+
+    const [rows, invoices, orders] = await Promise.all([
+      findDocs('customers', filter, { sort: { id: -1 } }),
+      findDocs('invoices'),
+      findDocs('sales_orders'),
+    ]);
+
+    const outstandingByCustomer = new Map<number, number>();
+    for (const inv of invoices) {
+      if (['Cancelled', 'Paid'].includes(String(inv['status']))) continue;
+      const cid = Number(inv['customer_id']);
+      outstandingByCustomer.set(cid, (outstandingByCustomer.get(cid) ?? 0) + Number(inv['outstanding_amount'] ?? 0));
+    }
+
+    const orderCountByCustomer = new Map<number, number>();
+    for (const o of orders) {
+      const cid = Number(o['customer_id']);
+      orderCountByCustomer.set(cid, (orderCountByCustomer.get(cid) ?? 0) + 1);
+    }
+
+    const enriched = rows.map((c) => {
+      const cid = Number(c['id']);
+      return {
+        ...c,
+        outstanding_balance: outstandingByCustomer.get(cid) ?? 0,
+        order_count: orderCountByCustomer.get(cid) ?? 0,
+      };
+    });
+
+    res.json({ customers: enriched });
+  }),
+);
+
+router.post(
+  '/customers',
+  requirePermission('customers.manage'),
+  asyncHandler(async (req: AuthRequest, res) => {
+    const parsed = customerSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: parsed.error.issues[0]?.message ?? 'Invalid customer details' });
+      return;
+    }
+    const d = parsed.data;
+    const duplicate = await findOneDoc('customers', { phone: d.phone, is_archived: 0 });
+    if (duplicate) {
+      res.status(409).json({
+        error: `Customer with phone ${d.phone} already exists (${String(duplicate['customer_code'])} · ${String(duplicate['name'])})`,
+      });
+      return;
+    }
+
+    const code = await nextSequentialCode('DE-CUS-', 'customers');
+    const now = nowIso();
+    const customer = await insertDoc('customers', {
+      customer_code: code,
+      name: d.name,
+      organization_name: d.organization_name,
+      customer_type: d.customer_type,
+      phone: d.phone,
+      email: d.email,
+      gstin: d.gstin.toUpperCase(),
+      billing_address: d.billing_address,
+      shipping_address: d.shipping_address || d.billing_address,
+      city: d.city,
+      state: d.state,
+      pin_code: d.pin_code,
+      notes: d.notes,
+      source_lead_id: null,
+      is_archived: 0,
+      created_at: now,
+      updated_at: now,
+    });
+    const id = Number(customer['id']);
+    await logAudit(req.authUser!.id, req.authUser!.email, 'CREATE_CUSTOMER', 'customers', id, `${code} · ${d.name}`);
+    res.status(201).json({ customer });
+  }),
+);
+
+router.get(
+  '/customers/:id',
+  requirePermission('customers.manage'),
+  asyncHandler(async (req, res) => {
+    const id = Number(req.params['id']);
+    const customer = await findOneDoc('customers', { id });
+    if (!customer) {
+      res.status(404).json({ error: 'Customer not found' });
+      return;
+    }
+
+    const sourceLeadId = customer['source_lead_id'] ? Number(customer['source_lead_id']) : null;
+    const [orders, quotations, invoices, payments, allLeads, rawComms, followups, users] = await Promise.all([
+      findDocs('sales_orders', { customer_id: id }, { sort: { id: -1 } }),
+      findDocs('quotations', { customer_id: id }, { sort: { id: -1 } }),
+      findDocs('invoices', { customer_id: id }, { sort: { id: -1 } }),
+      findDocs('payments', { customer_id: id }, { sort: { id: -1 } }),
+      findDocs('leads', {}, { sort: { id: -1 } }),
+      findDocs('communications', { customer_id: id }, { sort: { communicated_at: -1 } }),
+      findDocs('lead_followups', { customer_id: id }, { sort: { scheduled_at: -1 } }),
+      findDocs('users'),
+    ]);
+
+    const userMap = new Map(users.map((u) => [Number(u['id']), String(u['full_name'] ?? '')]));
+    const enquiries = allLeads.filter(
+      (l) => Number(l['converted_customer_id']) === id || (sourceLeadId !== null && Number(l['id']) === sourceLeadId),
+    );
+    const communications = rawComms.map((c) => ({
+      ...c,
+      user_name: c['user_id'] ? userMap.get(Number(c['user_id'])) ?? null : null,
+    }));
+    const outstandingBalance = invoices
+      .filter((i) => !['Cancelled', 'Paid'].includes(String(i['status'])))
+      .reduce((s, i) => s + Number(i['outstanding_amount'] ?? 0), 0);
+
+    res.json({
+      customer,
+      outstandingBalance,
+      orders,
+      quotations,
+      invoices,
+      payments,
+      enquiries,
+      communications,
+      followups,
+    });
+  }),
+);
+
+router.patch(
+  '/customers/:id',
+  requirePermission('customers.manage'),
+  asyncHandler(async (req: AuthRequest, res) => {
+    const id = Number(req.params['id']);
+    const existing = await findOneDoc('customers', { id });
+    if (!existing) {
+      res.status(404).json({ error: 'Customer not found' });
+      return;
+    }
+    const parsed = customerSchema.partial().safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: parsed.error.issues[0]?.message ?? 'Invalid customer update' });
+      return;
+    }
+    const d = parsed.data;
+    await updateOneDoc(
+      'customers',
+      { id },
+      {
+        name: d.name ?? existing['name'],
+        organization_name: d.organization_name ?? existing['organization_name'],
+        customer_type: d.customer_type ?? existing['customer_type'],
+        phone: d.phone ?? existing['phone'],
+        email: d.email ?? existing['email'],
+        gstin: (d.gstin ?? String(existing['gstin'] ?? '')).toUpperCase(),
+        billing_address: d.billing_address ?? existing['billing_address'],
+        shipping_address: d.shipping_address ?? existing['shipping_address'],
+        city: d.city ?? existing['city'],
+        state: d.state ?? existing['state'],
+        pin_code: d.pin_code ?? existing['pin_code'],
+        notes: d.notes ?? existing['notes'],
+        updated_at: nowIso(),
+      },
+    );
+    await logAudit(req.authUser!.id, req.authUser!.email, 'UPDATE_CUSTOMER', 'customers', id, String(d.name ?? existing['name']));
+    res.json({ customer: await findOneDoc('customers', { id }) });
+  }),
+);
+
+router.post(
+  '/customers/:id/archive',
+  requirePermission('customers.manage'),
+  asyncHandler(async (req: AuthRequest, res) => {
+    const id = Number(req.params['id']);
+    const archive = req.body?.archived === false ? 0 : 1;
+    await updateOneDoc('customers', { id }, { is_archived: archive, updated_at: nowIso() });
+    await logAudit(req.authUser!.id, req.authUser!.email, archive ? 'ARCHIVE_CUSTOMER' : 'RESTORE_CUSTOMER', 'customers', id);
+    res.json({ success: true });
+  }),
+);
+
+router.post(
+  '/customers/import',
+  requirePermission('customers.manage'),
+  asyncHandler(async (req: AuthRequest, res) => {
+    const rows = Array.isArray(req.body?.rows) ? req.body.rows : [];
+    if (!rows.length) {
+      res.status(400).json({ error: 'No customer rows supplied' });
+      return;
+    }
+    let imported = 0;
+    let skipped = 0;
+    await withStoreTransaction(async () => {
+      const now = nowIso();
+      for (const raw of rows) {
+        const parsed = customerSchema.safeParse(raw);
+        if (!parsed.success) {
+          skipped++;
+          continue;
+        }
+        const d = parsed.data;
+        const dup = await findOneDoc('customers', { phone: d.phone });
+        if (dup) {
+          skipped++;
+          continue;
+        }
+        const code = await nextSequentialCode('DE-CUS-', 'customers');
+        await insertDoc('customers', {
+          customer_code: code,
+          name: d.name,
+          organization_name: d.organization_name,
+          customer_type: d.customer_type,
+          phone: d.phone,
+          email: d.email,
+          gstin: d.gstin.toUpperCase(),
+          billing_address: d.billing_address,
+          shipping_address: d.shipping_address || d.billing_address,
+          city: d.city,
+          state: d.state,
+          pin_code: d.pin_code,
+          notes: d.notes,
+          source_lead_id: null,
+          is_archived: 0,
+          created_at: now,
+          updated_at: now,
+        });
+        imported++;
+      }
+    });
+    await logAudit(req.authUser!.id, req.authUser!.email, 'IMPORT_CUSTOMERS', 'customers', '', `Imported ${imported}, skipped ${skipped}`);
+    res.json({ imported, skipped });
+  }),
+);
 
 // --- TASKS, FOLLOW-UPS, COMMUNICATIONS, NOTIFICATIONS ---
-router.get('/tasks', requirePermission('followups.manage'), (_req, res) => {
-  const tasks = db
-    .prepare(
-      `SELECT t.*, u.full_name as assigned_user_name,
-              l.lead_code, l.customer_name as lead_name,
-              c.customer_code, c.name as customer_name,
-              so.order_number
-       FROM tasks t
-       LEFT JOIN users u ON t.assigned_user_id = u.id
-       LEFT JOIN leads l ON t.lead_id = l.id
-       LEFT JOIN customers c ON t.customer_id = c.id
-       LEFT JOIN sales_orders so ON t.order_id = so.id
-       ORDER BY CASE t.status WHEN 'Overdue' THEN 1 WHEN 'Pending' THEN 2 WHEN 'In Progress' THEN 3 ELSE 4 END, t.due_date ASC`,
-    )
-    .all();
-  res.json({ tasks });
-});
+router.get(
+  '/tasks',
+  requirePermission('followups.manage'),
+  asyncHandler(async (_req, res) => {
+    const [rawTasks, users, leads, customers, orders] = await Promise.all([
+      findDocs('tasks'),
+      findDocs('users'),
+      findDocs('leads'),
+      findDocs('customers'),
+      findDocs('sales_orders'),
+    ]);
+    const userMap = new Map(users.map((u) => [Number(u['id']), String(u['full_name'] ?? '')]));
+    const leadMap = new Map(leads.map((l) => [Number(l['id']), l]));
+    const custMap = new Map(customers.map((c) => [Number(c['id']), c]));
+    const orderMap = new Map(orders.map((o) => [Number(o['id']), o]));
 
-router.post('/tasks', requirePermission('followups.manage'), (req: AuthRequest, res) => {
-  const title = String(req.body?.title ?? '').trim();
-  if (!title) {
-    res.status(400).json({ error: 'Task title is required' });
-    return;
-  }
-  const info = db
-    .prepare(
-      `INSERT INTO tasks (title, description, priority, status, due_date, reminder_at, assigned_user_id, lead_id, customer_id, order_id, notes, created_by)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    )
-    .run(
+    const rank = (s: string) => (s === 'Overdue' ? 1 : s === 'Pending' ? 2 : s === 'In Progress' ? 3 : 4);
+    const tasks = rawTasks
+      .map((t): Record<string, unknown> => {
+        const lead = t['lead_id'] ? leadMap.get(Number(t['lead_id'])) : undefined;
+        const cust = t['customer_id'] ? custMap.get(Number(t['customer_id'])) : undefined;
+        const ord = t['order_id'] ? orderMap.get(Number(t['order_id'])) : undefined;
+        return {
+          ...t,
+          assigned_user_name: t['assigned_user_id'] ? userMap.get(Number(t['assigned_user_id'])) ?? null : null,
+          lead_code: lead?.['lead_code'] ?? null,
+          lead_name: lead?.['customer_name'] ?? null,
+          customer_code: cust?.['customer_code'] ?? null,
+          customer_name: cust?.['name'] ?? null,
+          order_number: ord?.['order_number'] ?? null,
+        };
+      })
+      .sort((a, b) => {
+        const r = rank(String(a['status'] ?? '')) - rank(String(b['status'] ?? ''));
+        if (r !== 0) return r;
+        return String(a['due_date'] ?? '').localeCompare(String(b['due_date'] ?? ''));
+      });
+
+    res.json({ tasks });
+  }),
+);
+
+router.post(
+  '/tasks',
+  requirePermission('followups.manage'),
+  asyncHandler(async (req: AuthRequest, res) => {
+    const title = String(req.body?.title ?? '').trim();
+    if (!title) {
+      res.status(400).json({ error: 'Task title is required' });
+      return;
+    }
+    const now = nowIso();
+    const task = await insertDoc('tasks', {
       title,
-      String(req.body?.description ?? ''),
-      String(req.body?.priority ?? 'Medium'),
-      String(req.body?.status ?? 'Pending'),
-      String(req.body?.due_date ?? ''),
-      String(req.body?.reminder_at ?? ''),
-      req.body?.assigned_user_id ? Number(req.body.assigned_user_id) : req.authUser!.id,
-      req.body?.lead_id ? Number(req.body.lead_id) : null,
-      req.body?.customer_id ? Number(req.body.customer_id) : null,
-      req.body?.order_id ? Number(req.body.order_id) : null,
-      String(req.body?.notes ?? ''),
-      req.authUser!.id,
+      description: String(req.body?.description ?? ''),
+      priority: String(req.body?.priority ?? 'Medium'),
+      status: String(req.body?.status ?? 'Pending'),
+      due_date: String(req.body?.due_date ?? ''),
+      reminder_at: String(req.body?.reminder_at ?? ''),
+      assigned_user_id: req.body?.assigned_user_id ? Number(req.body.assigned_user_id) : req.authUser!.id,
+      lead_id: req.body?.lead_id ? Number(req.body.lead_id) : null,
+      customer_id: req.body?.customer_id ? Number(req.body.customer_id) : null,
+      order_id: req.body?.order_id ? Number(req.body.order_id) : null,
+      notes: String(req.body?.notes ?? ''),
+      created_by: req.authUser!.id,
+      created_at: now,
+      updated_at: now,
+    });
+    res.status(201).json({ task });
+  }),
+);
+
+router.patch(
+  '/tasks/:id',
+  requirePermission('followups.manage'),
+  asyncHandler(async (req, res) => {
+    const id = Number(req.params['id']);
+    const existing = await findOneDoc('tasks', { id });
+    if (!existing) {
+      res.status(404).json({ error: 'Task not found' });
+      return;
+    }
+    await updateOneDoc(
+      'tasks',
+      { id },
+      {
+        title: req.body?.title !== undefined ? String(req.body.title) : existing['title'],
+        status: req.body?.status !== undefined ? String(req.body.status) : existing['status'],
+        priority: req.body?.priority !== undefined ? String(req.body.priority) : existing['priority'],
+        due_date: req.body?.due_date !== undefined ? String(req.body.due_date) : existing['due_date'],
+        notes: req.body?.notes !== undefined ? String(req.body.notes) : existing['notes'],
+        updated_at: nowIso(),
+      },
     );
-  res.status(201).json({ task: db.prepare(`SELECT * FROM tasks WHERE id = ?`).get(Number(info.lastInsertRowid)) });
-});
+    res.json({ task: await findOneDoc('tasks', { id }) });
+  }),
+);
 
-router.patch('/tasks/:id', requirePermission('followups.manage'), (req, res) => {
-  const id = Number(req.params['id']);
-  const existing = db.prepare(`SELECT * FROM tasks WHERE id = ?`).get(id) as Record<string, unknown> | undefined;
-  if (!existing) {
-    res.status(404).json({ error: 'Task not found' });
-    return;
-  }
-  db.prepare(
-    `UPDATE tasks SET title = ?, status = ?, priority = ?, due_date = ?, notes = ?, updated_at = datetime('now') WHERE id = ?`,
-  ).run(
-    req.body?.title ?? existing['title'],
-    req.body?.status ?? existing['status'],
-    req.body?.priority ?? existing['priority'],
-    req.body?.due_date ?? existing['due_date'],
-    req.body?.notes ?? existing['notes'],
-    id,
-  );
-  res.json({ task: db.prepare(`SELECT * FROM tasks WHERE id = ?`).get(id) });
-});
+router.get(
+  '/followups',
+  requirePermission('followups.manage'),
+  asyncHandler(async (_req, res) => {
+    const [rawFollowups, leads, customers, users] = await Promise.all([
+      findDocs('lead_followups'),
+      findDocs('leads'),
+      findDocs('customers'),
+      findDocs('users'),
+    ]);
+    const leadMap = new Map(leads.map((l) => [Number(l['id']), l]));
+    const custMap = new Map(customers.map((c) => [Number(c['id']), c]));
+    const userMap = new Map(users.map((u) => [Number(u['id']), String(u['full_name'] ?? '')]));
 
-router.get('/followups', requirePermission('followups.manage'), (_req, res) => {
-  const followups = db
-    .prepare(
-      `SELECT lf.*, l.lead_code, l.customer_name as lead_name, l.phone as lead_phone,
-              c.customer_code, c.name as customer_name, c.phone as customer_phone,
-              u.full_name as user_name
-       FROM lead_followups lf
-       LEFT JOIN leads l ON lf.lead_id = l.id
-       LEFT JOIN customers c ON lf.customer_id = c.id
-       LEFT JOIN users u ON lf.user_id = u.id
-       ORDER BY CASE lf.status WHEN 'Pending' THEN 1 ELSE 2 END, lf.scheduled_at ASC`,
-    )
-    .all();
-  res.json({ followups });
-});
+    const followups = rawFollowups
+      .map((lf): Record<string, unknown> => {
+        const lead = lf['lead_id'] ? leadMap.get(Number(lf['lead_id'])) : undefined;
+        const cust = lf['customer_id'] ? custMap.get(Number(lf['customer_id'])) : undefined;
+        return {
+          ...lf,
+          lead_code: lead?.['lead_code'] ?? null,
+          lead_name: lead?.['customer_name'] ?? null,
+          lead_phone: lead?.['phone'] ?? null,
+          customer_code: cust?.['customer_code'] ?? null,
+          customer_name: cust?.['name'] ?? null,
+          customer_phone: cust?.['phone'] ?? null,
+          user_name: lf['user_id'] ? userMap.get(Number(lf['user_id'])) ?? null : null,
+        };
+      })
+      .sort((a, b) => {
+        const r = (String(a['status']) === 'Pending' ? 1 : 2) - (String(b['status']) === 'Pending' ? 1 : 2);
+        if (r !== 0) return r;
+        return String(a['scheduled_at'] ?? '').localeCompare(String(b['scheduled_at'] ?? ''));
+      });
 
-router.post('/followups', requirePermission('followups.manage'), (req: AuthRequest, res) => {
-  const scheduledAt = String(req.body?.scheduled_at ?? '').trim();
-  if (!scheduledAt) {
-    res.status(400).json({ error: 'Follow-up date/time is required' });
-    return;
-  }
-  const info = db
-    .prepare(
-      `INSERT INTO lead_followups (lead_id, customer_id, user_id, scheduled_at, status, notes)
-       VALUES (?, ?, ?, ?, 'Pending', ?)`,
-    )
-    .run(
-      req.body?.lead_id ? Number(req.body.lead_id) : null,
-      req.body?.customer_id ? Number(req.body.customer_id) : null,
-      req.authUser!.id,
-      scheduledAt,
-      String(req.body?.notes ?? ''),
+    res.json({ followups });
+  }),
+);
+
+router.post(
+  '/followups',
+  requirePermission('followups.manage'),
+  asyncHandler(async (req: AuthRequest, res) => {
+    const scheduledAt = String(req.body?.scheduled_at ?? '').trim();
+    if (!scheduledAt) {
+      res.status(400).json({ error: 'Follow-up date/time is required' });
+      return;
+    }
+    const leadId = req.body?.lead_id ? Number(req.body.lead_id) : null;
+    const customerId = req.body?.customer_id ? Number(req.body.customer_id) : null;
+    const created = await insertDoc('lead_followups', {
+      lead_id: leadId,
+      customer_id: customerId,
+      user_id: req.authUser!.id,
+      scheduled_at: scheduledAt,
+      status: 'Pending',
+      notes: String(req.body?.notes ?? ''),
+      completed_at: null,
+      created_at: nowIso(),
+    });
+    if (leadId) {
+      await updateOneDoc('leads', { id: leadId }, { follow_up_date: scheduledAt, updated_at: nowIso() });
+    }
+    res.status(201).json({ id: Number(created['id']) });
+  }),
+);
+
+router.patch(
+  '/followups/:id',
+  requirePermission('followups.manage'),
+  asyncHandler(async (req, res) => {
+    const id = Number(req.params['id']);
+    const status = String(req.body?.status ?? 'Completed');
+    await updateOneDoc(
+      'lead_followups',
+      { id },
+      { status, completed_at: status === 'Completed' ? nowIso() : null },
     );
-  if (req.body?.lead_id) {
-    db.prepare(`UPDATE leads SET follow_up_date = ?, updated_at = datetime('now') WHERE id = ?`).run(
-      scheduledAt,
-      Number(req.body.lead_id),
-    );
-  }
-  res.status(201).json({ id: Number(info.lastInsertRowid) });
-});
+    res.json({ success: true });
+  }),
+);
 
-router.patch('/followups/:id', requirePermission('followups.manage'), (req, res) => {
-  const id = Number(req.params['id']);
-  const status = String(req.body?.status ?? 'Completed');
-  db.prepare(
-    `UPDATE lead_followups SET status = ?, completed_at = CASE WHEN ? = 'Completed' THEN datetime('now') ELSE NULL END WHERE id = ?`,
-  ).run(status, status, id);
-  res.json({ success: true });
-});
+router.get(
+  '/communications',
+  requirePermission('followups.manage'),
+  asyncHandler(async (_req, res) => {
+    const [rawComms, customers, leads, users] = await Promise.all([
+      findDocs('communications', {}, { sort: { communicated_at: -1, id: -1 } }),
+      findDocs('customers'),
+      findDocs('leads'),
+      findDocs('users'),
+    ]);
+    const custMap = new Map(customers.map((c) => [Number(c['id']), c]));
+    const leadMap = new Map(leads.map((l) => [Number(l['id']), l]));
+    const userMap = new Map(users.map((u) => [Number(u['id']), String(u['full_name'] ?? '')]));
 
-router.get('/communications', requirePermission('followups.manage'), (_req, res) => {
-  const communications = db
-    .prepare(
-      `SELECT cm.*, c.customer_code, c.name as customer_name, c.phone as customer_phone,
-              l.lead_code, l.customer_name as lead_name, l.phone as lead_phone,
-              u.full_name as user_name
-       FROM communications cm
-       LEFT JOIN customers c ON cm.customer_id = c.id
-       LEFT JOIN leads l ON cm.lead_id = l.id
-       LEFT JOIN users u ON cm.user_id = u.id
-       ORDER BY cm.communicated_at DESC, cm.id DESC`,
-    )
-    .all();
-  res.json({ communications });
-});
+    const communications = rawComms.map((cm) => {
+      const cust = cm['customer_id'] ? custMap.get(Number(cm['customer_id'])) : undefined;
+      const lead = cm['lead_id'] ? leadMap.get(Number(cm['lead_id'])) : undefined;
+      return {
+        ...cm,
+        customer_code: cust?.['customer_code'] ?? null,
+        customer_name: cust?.['name'] ?? null,
+        customer_phone: cust?.['phone'] ?? null,
+        lead_code: lead?.['lead_code'] ?? null,
+        lead_name: lead?.['customer_name'] ?? null,
+        lead_phone: lead?.['phone'] ?? null,
+        user_name: cm['user_id'] ? userMap.get(Number(cm['user_id'])) ?? null : null,
+      };
+    });
 
-router.post('/communications', requirePermission('followups.manage'), (req: AuthRequest, res) => {
-  const channel = String(req.body?.channel ?? 'Phone Call');
-  const summary = String(req.body?.summary ?? '').trim();
-  if (!summary) {
-    res.status(400).json({ error: 'Communication summary is required' });
-    return;
-  }
-  const info = db
-    .prepare(
-      `INSERT INTO communications (customer_id, lead_id, channel, direction, subject, summary, user_id)
-       VALUES (?, ?, ?, ?, ?, ?, ?)`,
-    )
-    .run(
-      req.body?.customer_id ? Number(req.body.customer_id) : null,
-      req.body?.lead_id ? Number(req.body.lead_id) : null,
+    res.json({ communications });
+  }),
+);
+
+router.post(
+  '/communications',
+  requirePermission('followups.manage'),
+  asyncHandler(async (req: AuthRequest, res) => {
+    const channel = String(req.body?.channel ?? 'Phone Call');
+    const summary = String(req.body?.summary ?? '').trim();
+    if (!summary) {
+      res.status(400).json({ error: 'Communication summary is required' });
+      return;
+    }
+    const now = nowIso();
+    const created = await insertDoc('communications', {
+      customer_id: req.body?.customer_id ? Number(req.body.customer_id) : null,
+      lead_id: req.body?.lead_id ? Number(req.body.lead_id) : null,
       channel,
-      String(req.body?.direction ?? 'Outbound'),
-      String(req.body?.subject ?? ''),
+      direction: String(req.body?.direction ?? 'Outbound'),
+      subject: String(req.body?.subject ?? ''),
       summary,
-      req.authUser!.id,
-    );
-  res.status(201).json({ id: Number(info.lastInsertRowid) });
-});
+      user_id: req.authUser!.id,
+      communicated_at: now,
+      created_at: now,
+    });
+    res.status(201).json({ id: Number(created['id']) });
+  }),
+);
 
-router.get('/notifications', (_req, res) => {
-  const notifications = db.prepare(`SELECT * FROM notifications ORDER BY id DESC LIMIT 100`).all();
-  const unreadRow = db
-    .prepare(`SELECT COUNT(*) as cnt FROM notifications WHERE is_read = 0`)
-    .get() as { cnt: number };
-  res.json({ notifications, unreadCount: unreadRow.cnt });
-});
+router.get(
+  '/notifications',
+  asyncHandler(async (_req, res) => {
+    const [notifications, unread] = await Promise.all([
+      findDocs('notifications', {}, { sort: { id: -1 }, limit: 100 }),
+      findDocs('notifications', { is_read: 0 }),
+    ]);
+    res.json({ notifications, unreadCount: unread.length });
+  }),
+);
 
-router.post('/notifications/:id/read', (req, res) => {
-  db.prepare(`UPDATE notifications SET is_read = 1 WHERE id = ?`).run(Number(req.params['id']));
-  res.json({ success: true });
-});
+router.post(
+  '/notifications/:id/read',
+  asyncHandler(async (req, res) => {
+    await updateOneDoc('notifications', { id: Number(req.params['id']) }, { is_read: 1 });
+    res.json({ success: true });
+  }),
+);
 
-router.post('/notifications/read-all', (_req, res) => {
-  db.prepare(`UPDATE notifications SET is_read = 1 WHERE is_read = 0`).run();
-  res.json({ success: true });
-});
+router.post(
+  '/notifications/read-all',
+  asyncHandler(async (_req, res) => {
+    await updateManyDocs('notifications', { is_read: 0 }, { is_read: 1 });
+    res.json({ success: true });
+  }),
+);
 
 export default router;

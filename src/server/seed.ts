@@ -1,6 +1,6 @@
-import { db, nextSequentialCode } from './db.ts';
+import { countDocs, insertDoc, nextSequentialCode, upsertDoc } from './store.ts';
 
-export function seedInitialData(): void {
+export async function seedInitialData(): Promise<void> {
   // 1. Roles
   const roles = [
     ['owner', 'Owner', 'Full system access including staff management, financial reports, audit logs, and business settings.'],
@@ -8,8 +8,9 @@ export function seedInitialData(): void {
     ['sales_staff', 'Sales Staff', 'Lead pipeline, customer management, quotations, sales orders, and follow-ups.'],
     ['inventory_staff', 'Inventory Staff', 'Product catalog details, stock levels, stock movements, and purchase order receiving.'],
   ];
-  const insertRole = db.prepare(`INSERT OR IGNORE INTO roles (key, name, description) VALUES (?, ?, ?)`);
-  for (const r of roles) insertRole.run(...r);
+  for (const [key, name, description] of roles) {
+    await upsertDoc('roles', { key }, { key, name, description });
+  }
 
   // 2. Granular Permissions
   const permissions = [
@@ -30,8 +31,9 @@ export function seedInitialData(): void {
     ['audit.view', 'System', 'View security and operational audit logs'],
     ['settings.manage', 'System', 'Manage business profile, website content, and data exports'],
   ];
-  const insertPerm = db.prepare(`INSERT OR IGNORE INTO permissions (key, module, description) VALUES (?, ?, ?)`);
-  for (const p of permissions) insertPerm.run(...p);
+  for (const [key, module, description] of permissions) {
+    await upsertDoc('permissions', { key }, { key, module, description });
+  }
 
   const rolePermMap: Record<string, string[]> = {
     owner: permissions.map((p) => p[0]),
@@ -67,12 +69,12 @@ export function seedInitialData(): void {
     ],
   };
 
-  const insertRolePerm = db.prepare(
-    `INSERT OR IGNORE INTO role_permissions (role_key, permission_key) VALUES (?, ?)`,
-  );
-  for (const [roleKey, perms] of Object.entries(rolePermMap)) {
-    for (const perm of perms) {
-      insertRolePerm.run(roleKey, perm);
+  const existingRolePerms = await countDocs('role_permissions');
+  if (existingRolePerms === 0) {
+    for (const [roleKey, perms] of Object.entries(rolePermMap)) {
+      for (const perm of perms) {
+        await upsertDoc('role_permissions', { role_key: roleKey, permission_key: perm }, { role_key: roleKey, permission_key: perm });
+      }
     }
   }
 
@@ -108,9 +110,11 @@ export function seedInitialData(): void {
       '1. Goods once sold will not be taken back unless manufacturing defect is reported within 48 hours.\n2. All disputes subject to Chhatrapati Sambhajinagar jurisdiction.\n3. Delayed payments beyond due date may attract applicable interest.',
   };
 
-  const insertBiz = db.prepare(`INSERT OR IGNORE INTO business_settings (key, value) VALUES (?, ?)`);
-  for (const [k, v] of Object.entries(businessDefaults)) {
-    insertBiz.run(k, v);
+  for (const [key, value] of Object.entries(businessDefaults)) {
+    const exists = await countDocs('business_settings', { key });
+    if (exists === 0) {
+      await upsertDoc('business_settings', { key }, { key, value });
+    }
   }
 
   // 4. Default Website Settings (Synced with Brand Identity Presentation)
@@ -174,13 +178,16 @@ export function seedInitialData(): void {
       'Wholesale surgical instruments, hospital disposables, wound care, and clinical diagnostics in Maharashtra. Delivering Quality Healthcare Products with Trust.',
   };
 
-  const insertWeb = db.prepare(`INSERT OR IGNORE INTO website_settings (key, value) VALUES (?, ?)`);
-  for (const [k, v] of Object.entries(websiteDefaults)) {
-    insertWeb.run(k, typeof v === 'string' ? v : JSON.stringify(v));
+  for (const [key, val] of Object.entries(websiteDefaults)) {
+    const exists = await countDocs('website_settings', { key });
+    if (exists === 0) {
+      const value = typeof val === 'string' ? val : JSON.stringify(val);
+      await upsertDoc('website_settings', { key }, { key, value });
+    }
   }
 
-  // 5. Initial Product Categories & Published Wholesale Catalogue (idempotent: only if categories table is empty)
-  const catCount = (db.prepare(`SELECT COUNT(*) as cnt FROM product_categories`).get() as { cnt: number }).cnt;
+  // 5. Initial Product Categories & Published Wholesale Catalogue (idempotent)
+  const catCount = await countDocs('product_categories');
   if (catCount === 0) {
     const categories = [
       {
@@ -227,17 +234,20 @@ export function seedInitialData(): void {
       },
     ];
 
-    const insertCat = db.prepare(
-      `INSERT INTO product_categories (name, slug, description, image_url, sort_order, is_active) VALUES (?, ?, ?, ?, ?, 1)`,
-    );
     const catIds: Record<string, number> = {};
     for (const c of categories) {
-      const res = insertCat.run(c.name, c.slug, c.description, c.image_url, c.sort_order);
-      catIds[c.slug] = Number(res.lastInsertRowid);
+      const inserted = await insertDoc('product_categories', {
+        name: c.name,
+        slug: c.slug,
+        description: c.description,
+        image_url: c.image_url,
+        sort_order: c.sort_order,
+        is_active: 1,
+      });
+      catIds[c.slug] = Number(inserted['id']);
     }
 
-    // Seed initial published catalog items (only if products table is empty; no fabricated prices/margins required publicly)
-    const prodCount = (db.prepare(`SELECT COUNT(*) as cnt FROM products`).get() as { cnt: number }).cnt;
+    const prodCount = await countDocs('products');
     if (prodCount === 0) {
       const initialProducts = [
         {
@@ -332,34 +342,35 @@ export function seedInitialData(): void {
         },
       ];
 
-      const insertProd = db.prepare(
-        `INSERT INTO products (
-          product_code, name, sku, category_id, manufacturer, description, specifications,
-          purchase_price, selling_price, wholesale_price, gst_rate, hsn_code, unit,
-          min_stock_level, current_stock, visibility, is_featured
-        ) VALUES (?, ?, ?, ?, '', ?, ?, 0, 0, 0, ?, ?, ?, ?, ?, 'Published', ?)`,
-      );
-      const insertImg = db.prepare(
-        `INSERT INTO product_images (product_id, image_url, is_primary, sort_order) VALUES (?, ?, 1, 0)`,
-      );
-
       for (const p of initialProducts) {
-        const code = nextSequentialCode('DE-PRD-', 'products', 'product_code');
-        const res = insertProd.run(
-          code,
-          p.name,
-          p.sku,
-          catIds[p.categorySlug] ?? null,
-          p.description,
-          p.specifications,
-          p.gst_rate,
-          p.hsn_code,
-          p.unit,
-          p.min_stock_level,
-          p.current_stock,
-          p.is_featured,
-        );
-        insertImg.run(Number(res.lastInsertRowid), p.image_url);
+        const code = await nextSequentialCode('DE-PRD-', 'products');
+        const created = await insertDoc('products', {
+          product_code: code,
+          name: p.name,
+          sku: p.sku,
+          barcode: '',
+          category_id: catIds[p.categorySlug] ?? null,
+          manufacturer: '',
+          description: p.description,
+          specifications: p.specifications,
+          purchase_price: 0,
+          selling_price: 0,
+          wholesale_price: 0,
+          gst_rate: p.gst_rate,
+          hsn_code: p.hsn_code,
+          unit: p.unit,
+          min_stock_level: p.min_stock_level,
+          current_stock: p.current_stock,
+          allow_negative_override: 0,
+          visibility: 'Published',
+          is_featured: p.is_featured,
+        });
+        await insertDoc('product_images', {
+          product_id: Number(created['id']),
+          image_url: p.image_url,
+          is_primary: 1,
+          sort_order: 0,
+        });
       }
     }
   }

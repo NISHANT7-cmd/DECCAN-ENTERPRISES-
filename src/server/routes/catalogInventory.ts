@@ -1,148 +1,196 @@
 import crypto from 'node:crypto';
-import fs from 'node:fs';
-import path from 'node:path';
 import { Router } from 'express';
 import { z } from 'zod';
-import { createNotification, db, logAudit, nextSequentialCode, UPLOADS_DIR, withTransaction } from '../db.ts';
-import { type AuthRequest, requireAuth, requirePermission } from '../auth.ts';
+import {
+  createNotification,
+  deleteManyDocs,
+  deleteOneDoc,
+  escapeRegex,
+  findDocs,
+  findOneDoc,
+  insertDoc,
+  logAudit,
+  nextSequentialCode,
+  nowIso,
+  saveUploadedFile,
+  todayDate,
+  updateManyDocs,
+  updateOneDoc,
+  withStoreTransaction,
+} from '../store.ts';
+import { type AuthRequest, asyncHandler, requireAuth, requirePermission } from '../auth.ts';
 
 const router = Router();
 router.use(requireAuth);
 
-export function checkAndTriggerLowStockAlert(productId: number): void {
-  const prod = db
-    .prepare(`SELECT id, name, sku, current_stock, min_stock_level FROM products WHERE id = ?`)
-    .get(productId) as
-    | { id: number; name: string; sku: string; current_stock: number; min_stock_level: number }
-    | undefined;
+export async function checkAndTriggerLowStockAlert(productId: number): Promise<void> {
+  const prod = await findOneDoc('products', { id: productId });
   if (!prod) return;
 
-  if (prod.current_stock <= 0) {
-    createNotification(
+  const currentStock = Number(prod['current_stock'] ?? 0);
+  const minStock = Number(prod['min_stock_level'] ?? 0);
+  const name = String(prod['name'] ?? '');
+  const sku = String(prod['sku'] ?? '');
+
+  if (currentStock <= 0) {
+    await createNotification(
       'out_of_stock',
-      `Out of Stock: ${prod.name}`,
-      `${prod.sku} has reached 0 stock. Immediate purchase order recommended.`,
+      `Out of Stock: ${name}`,
+      `${sku} has reached 0 stock. Immediate purchase order recommended.`,
       'inventory',
-      prod.id,
+      productId,
     );
-    const existingTask = db
-      .prepare(`SELECT id FROM tasks WHERE title LIKE ? AND status != 'Completed'`)
-      .get(`Restock ${prod.sku}%`);
+    const existingTask = await findOneDoc('tasks', {
+      title: new RegExp(`^Restock ${sku.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`),
+      status: { $ne: 'Completed' },
+    });
     if (!existingTask) {
-      db.prepare(
-        `INSERT INTO tasks (title, description, priority, status, due_date)
-         VALUES (?, ?, 'Urgent', 'Pending', date('now', '+2 days'))`,
-      ).run(`Restock ${prod.sku} (${prod.name})`, `Auto-generated purchase task because stock hit ${prod.current_stock}.`);
+      const dueDate = new Date(Date.now() + 2 * 86400000).toISOString().slice(0, 10);
+      await insertDoc('tasks', {
+        title: `Restock ${sku} (${name})`,
+        description: `Auto-generated purchase task because stock hit ${currentStock}.`,
+        priority: 'Urgent',
+        status: 'Pending',
+        due_date: dueDate,
+        reminder_at: '',
+        assigned_user_id: null,
+        lead_id: null,
+        customer_id: null,
+        order_id: null,
+        notes: '',
+        created_by: null,
+        created_at: nowIso(),
+        updated_at: nowIso(),
+      });
     }
-  } else if (prod.current_stock <= prod.min_stock_level) {
-    createNotification(
+  } else if (currentStock <= minStock) {
+    await createNotification(
       'low_stock',
-      `Low Stock Alert: ${prod.name}`,
-      `${prod.sku} is at ${prod.current_stock} units (Minimum: ${prod.min_stock_level}).`,
+      `Low Stock Alert: ${name}`,
+      `${sku} is at ${currentStock} units (Minimum: ${minStock}).`,
       'inventory',
-      prod.id,
+      productId,
     );
   }
 }
 
-// --- IMAGE UPLOAD (Validated MIME + Path Confinement) ---
-router.post('/upload-image', requirePermission('products.manage'), (req: AuthRequest, res) => {
-  const dataUrl = String(req.body?.dataUrl ?? '');
-  const match = dataUrl.match(/^data:image\/(png|jpeg|jpg|webp);base64,([A-Za-z0-9+/=]+)$/);
-  if (!match) {
-    res.status(400).json({ error: 'Only PNG, JPEG, or WebP images are supported' });
-    return;
-  }
-  const ext = match[1] === 'jpeg' ? 'jpg' : match[1];
-  const buffer = Buffer.from(match[2], 'base64');
-  if (buffer.length > 5 * 1024 * 1024) {
-    res.status(400).json({ error: 'Image size must be 5 MB or less' });
-    return;
-  }
-  const filename = `${crypto.randomUUID()}.${ext}`;
-  const resolved = path.resolve(UPLOADS_DIR, filename);
-  if (!resolved.startsWith(UPLOADS_DIR + path.sep)) {
-    res.status(400).json({ error: 'Invalid upload destination' });
-    return;
-  }
-  fs.writeFileSync(resolved, buffer);
-  const mimeType = ext === 'jpg' ? 'image/jpeg' : `image/${ext}`;
-  db.prepare(`INSERT OR REPLACE INTO uploaded_files (filename, mime_type, data_base64) VALUES (?, ?, ?)`).run(
-    filename,
-    mimeType,
-    match[2],
-  );
-  logAudit(req.authUser!.id, req.authUser!.email, 'UPLOAD_IMAGE', 'uploads', filename, `${buffer.length} bytes`);
-  res.status(201).json({ url: `/uploads/${filename}` });
-});
+// --- IMAGE UPLOAD (Stored in MongoDB Atlas GridFS when configured, with local fallback) ---
+router.post(
+  '/upload-image',
+  requirePermission('products.manage'),
+  asyncHandler(async (req: AuthRequest, res) => {
+    const dataUrl = String(req.body?.dataUrl ?? '');
+    const match = dataUrl.match(/^data:image\/(png|jpeg|jpg|webp);base64,([A-Za-z0-9+/=]+)$/);
+    if (!match) {
+      res.status(400).json({ error: 'Only PNG, JPEG, or WebP images are supported' });
+      return;
+    }
+    const ext = match[1] === 'jpeg' ? 'jpg' : match[1];
+    const buffer = Buffer.from(match[2], 'base64');
+    if (buffer.length > 5 * 1024 * 1024) {
+      res.status(400).json({ error: 'Image size must be 5 MB or less' });
+      return;
+    }
+    const filename = `${crypto.randomUUID()}.${ext}`;
+    const mimeType = ext === 'jpg' ? 'image/jpeg' : `image/${ext}`;
+    await saveUploadedFile(filename, mimeType, buffer);
+    await logAudit(req.authUser!.id, req.authUser!.email, 'UPLOAD_IMAGE', 'uploads', filename, `${buffer.length} bytes`);
+    res.status(201).json({ url: `/uploads/${filename}` });
+  }),
+);
 
 // --- CATEGORIES ---
-router.get('/categories', requirePermission('products.manage'), (_req, res) => {
-  const categories = db
-    .prepare(
-      `SELECT pc.*, (SELECT COUNT(*) FROM products p WHERE p.category_id = pc.id AND p.visibility != 'Archived') as product_count
-       FROM product_categories pc ORDER BY pc.sort_order ASC, pc.name ASC`,
-    )
-    .all();
-  res.json({ categories });
-});
+router.get(
+  '/categories',
+  requirePermission('products.manage'),
+  asyncHandler(async (_req, res) => {
+    const [rawCats, products] = await Promise.all([
+      findDocs('product_categories', {}, { sort: { sort_order: 1, name: 1 } }),
+      findDocs('products'),
+    ]);
+    const counts = new Map<number, number>();
+    for (const p of products) {
+      if (String(p['visibility']) === 'Archived' || !p['category_id']) continue;
+      const cid = Number(p['category_id']);
+      counts.set(cid, (counts.get(cid) ?? 0) + 1);
+    }
+    const categories = rawCats.map((pc) => ({
+      ...pc,
+      product_count: counts.get(Number(pc['id'])) ?? 0,
+    }));
+    res.json({ categories });
+  }),
+);
 
-router.post('/categories', requirePermission('products.manage'), (req: AuthRequest, res) => {
-  const name = String(req.body?.name ?? '').trim();
-  if (!name) {
-    res.status(400).json({ error: 'Category name is required' });
-    return;
-  }
-  const slug = name
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-|-$/g, '');
-  const dup = db.prepare(`SELECT id FROM product_categories WHERE slug = ? OR lower(name) = ?`).get(slug, name.toLowerCase());
-  if (dup) {
-    res.status(409).json({ error: 'Category already exists' });
-    return;
-  }
-  const info = db
-    .prepare(
-      `INSERT INTO product_categories (name, slug, description, image_url, sort_order, is_active) VALUES (?, ?, ?, ?, ?, 1)`,
-    )
-    .run(
+router.post(
+  '/categories',
+  requirePermission('products.manage'),
+  asyncHandler(async (req: AuthRequest, res) => {
+    const name = String(req.body?.name ?? '').trim();
+    if (!name) {
+      res.status(400).json({ error: 'Category name is required' });
+      return;
+    }
+    const slug = name
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-|-$/g, '');
+    const dup = await findOneDoc('product_categories', {
+      $or: [{ slug }, { name: new RegExp(`^${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i') }],
+    });
+    if (dup) {
+      res.status(409).json({ error: 'Category already exists' });
+      return;
+    }
+    const category = await insertDoc('product_categories', {
       name,
       slug,
-      String(req.body?.description ?? ''),
-      String(req.body?.image_url ?? ''),
-      Number(req.body?.sort_order ?? 0),
+      description: String(req.body?.description ?? ''),
+      image_url: String(req.body?.image_url ?? ''),
+      sort_order: Number(req.body?.sort_order ?? 0),
+      is_active: 1,
+      created_at: nowIso(),
+    });
+    await logAudit(req.authUser!.id, req.authUser!.email, 'CREATE_CATEGORY', 'product_categories', Number(category['id']), name);
+    res.status(201).json({ category });
+  }),
+);
+
+router.patch(
+  '/categories/:id',
+  requirePermission('products.manage'),
+  asyncHandler(async (req, res) => {
+    const id = Number(req.params['id']);
+    const existing = await findOneDoc('product_categories', { id });
+    if (!existing) {
+      res.status(404).json({ error: 'Category not found' });
+      return;
+    }
+    await updateOneDoc(
+      'product_categories',
+      { id },
+      {
+        name: req.body?.name !== undefined ? String(req.body.name) : existing['name'],
+        description: req.body?.description !== undefined ? String(req.body.description) : existing['description'],
+        image_url: req.body?.image_url !== undefined ? String(req.body.image_url) : existing['image_url'],
+        sort_order: req.body?.sort_order !== undefined ? Number(req.body.sort_order) : existing['sort_order'],
+        is_active: req.body?.is_active !== undefined ? (req.body.is_active ? 1 : 0) : existing['is_active'],
+      },
     );
-  logAudit(req.authUser!.id, req.authUser!.email, 'CREATE_CATEGORY', 'product_categories', Number(info.lastInsertRowid), name);
-  res.status(201).json({ category: db.prepare(`SELECT * FROM product_categories WHERE id = ?`).get(Number(info.lastInsertRowid)) });
-});
+    res.json({ category: await findOneDoc('product_categories', { id }) });
+  }),
+);
 
-router.patch('/categories/:id', requirePermission('products.manage'), (req, res) => {
-  const id = Number(req.params['id']);
-  const existing = db.prepare(`SELECT * FROM product_categories WHERE id = ?`).get(id) as Record<string, unknown> | undefined;
-  if (!existing) {
-    res.status(404).json({ error: 'Category not found' });
-    return;
-  }
-  db.prepare(
-    `UPDATE product_categories SET name = ?, description = ?, image_url = ?, sort_order = ?, is_active = ? WHERE id = ?`,
-  ).run(
-    req.body?.name ?? existing['name'],
-    req.body?.description ?? existing['description'],
-    req.body?.image_url ?? existing['image_url'],
-    req.body?.sort_order ?? existing['sort_order'],
-    req.body?.is_active !== undefined ? (req.body.is_active ? 1 : 0) : existing['is_active'],
-    id,
-  );
-  res.json({ category: db.prepare(`SELECT * FROM product_categories WHERE id = ?`).get(id) });
-});
-
-router.delete('/categories/:id', requirePermission('products.manage'), (req, res) => {
-  const id = Number(req.params['id']);
-  db.prepare(`UPDATE products SET category_id = NULL WHERE category_id = ?`).run(id);
-  db.prepare(`DELETE FROM product_categories WHERE id = ?`).run(id);
-  res.json({ success: true });
-});
+router.delete(
+  '/categories/:id',
+  requirePermission('products.manage'),
+  asyncHandler(async (req, res) => {
+    const id = Number(req.params['id']);
+    await updateManyDocs('products', { category_id: id }, { category_id: null });
+    await deleteOneDoc('product_categories', { id });
+    res.json({ success: true });
+  }),
+);
 
 // --- PRODUCTS ---
 const productSchema = z.object({
@@ -167,405 +215,470 @@ const productSchema = z.object({
   images: z.array(z.string().trim()).optional(),
 });
 
-router.get('/products', requirePermission('products.manage'), (req, res) => {
-  const search = String(req.query['search'] ?? '').trim();
-  const categoryId = req.query['category_id'] ? Number(req.query['category_id']) : null;
-  const visibility = String(req.query['visibility'] ?? '').trim();
+router.get(
+  '/products',
+  requirePermission('products.manage'),
+  asyncHandler(async (req, res) => {
+    const search = String(req.query['search'] ?? '').trim();
+    const categoryId = req.query['category_id'] ? Number(req.query['category_id']) : null;
+    const visibility = String(req.query['visibility'] ?? '').trim();
 
-  const where: string[] = [];
-  const params: unknown[] = [];
-
-  if (search) {
-    where.push(`(p.name LIKE ? OR p.sku LIKE ? OR p.product_code LIKE ? OR p.manufacturer LIKE ? OR p.hsn_code LIKE ?)`);
-    const pat = `%${search}%`;
-    params.push(pat, pat, pat, pat, pat);
-  }
-  if (categoryId) {
-    where.push(`p.category_id = ?`);
-    params.push(categoryId);
-  }
-  if (visibility) {
-    where.push(`p.visibility = ?`);
-    params.push(visibility);
-  }
-
-  const whereSql = where.length ? `WHERE ${where.join(' AND ')}` : '';
-  const rows = db
-    .prepare(
-      `SELECT p.*, pc.name as category_name
-       FROM products p
-       LEFT JOIN product_categories pc ON p.category_id = pc.id
-       ${whereSql}
-       ORDER BY p.id DESC`,
-    )
-    .all(...params) as Array<Record<string, unknown>>;
-
-  const imgs = db
-    .prepare(`SELECT product_id, image_url FROM product_images ORDER BY is_primary DESC, sort_order ASC`)
-    .all() as Array<{ product_id: number; image_url: string }>;
-  const imgMap = new Map<number, string[]>();
-  for (const img of imgs) {
-    const arr = imgMap.get(img.product_id) ?? [];
-    arr.push(img.image_url);
-    imgMap.set(img.product_id, arr);
-  }
-
-  const products = rows.map((r) => ({
-    ...r,
-    is_featured: Boolean(r['is_featured']),
-    allow_negative_override: Boolean(r['allow_negative_override']),
-    images: imgMap.get(Number(r['id'])) ?? [],
-  }));
-
-  res.json({ products });
-});
-
-router.post('/products', requirePermission('products.manage'), (req: AuthRequest, res) => {
-  const parsed = productSchema.safeParse(req.body);
-  if (!parsed.success) {
-    res.status(400).json({ error: parsed.error.issues[0]?.message ?? 'Invalid product details' });
-    return;
-  }
-  const d = parsed.data;
-  const dup = db.prepare(`SELECT id FROM products WHERE lower(sku) = ?`).get(d.sku.toLowerCase());
-  if (dup) {
-    res.status(409).json({ error: `SKU "${d.sku}" already exists` });
-    return;
-  }
-
-  const product = withTransaction(() => {
-    const code = nextSequentialCode('DE-PRD-', 'products', 'product_code');
-    const info = db
-      .prepare(
-        `INSERT INTO products (
-          product_code, name, sku, barcode, category_id, manufacturer, description, specifications,
-          purchase_price, selling_price, wholesale_price, gst_rate, hsn_code, unit,
-          min_stock_level, current_stock, allow_negative_override, visibility, is_featured
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      )
-      .run(
-        code,
-        d.name,
-        d.sku,
-        d.barcode,
-        d.category_id ?? null,
-        d.manufacturer,
-        d.description,
-        d.specifications,
-        d.purchase_price,
-        d.selling_price,
-        d.wholesale_price,
-        d.gst_rate,
-        d.hsn_code,
-        d.unit,
-        d.min_stock_level,
-        d.current_stock,
-        d.allow_negative_override ? 1 : 0,
-        d.visibility,
-        d.is_featured ? 1 : 0,
-      );
-    const id = Number(info.lastInsertRowid);
-    if (d.images?.length) {
-      const insImg = db.prepare(
-        `INSERT INTO product_images (product_id, image_url, is_primary, sort_order) VALUES (?, ?, ?, ?)`,
-      );
-      d.images.forEach((url, idx) => insImg.run(id, url, idx === 0 ? 1 : 0, idx));
+    const filter: Record<string, unknown> = {};
+    if (categoryId) filter['category_id'] = categoryId;
+    if (visibility) filter['visibility'] = visibility;
+    if (search) {
+      const rx = escapeRegex(search);
+      filter['$or'] = [
+        { name: rx },
+        { sku: rx },
+        { product_code: rx },
+        { manufacturer: rx },
+        { hsn_code: rx },
+      ];
     }
-    if (d.current_stock > 0) {
-      db.prepare(
-        `INSERT INTO stock_movements (product_id, transaction_type, quantity, previous_stock, updated_stock, reason, reference_type, reference_number, user_id)
-         VALUES (?, 'Stock In', ?, 0, ?, 'Opening Stock', 'product', ?, ?)`,
-      ).run(id, d.current_stock, d.current_stock, code, req.authUser!.id);
+
+    const [rows, categories, imgs] = await Promise.all([
+      findDocs('products', filter, { sort: { id: -1 } }),
+      findDocs('product_categories'),
+      findDocs('product_images', {}, { sort: { is_primary: -1, sort_order: 1 } }),
+    ]);
+
+    const catMap = new Map(categories.map((c) => [Number(c['id']), String(c['name'] ?? '')]));
+    const imgMap = new Map<number, string[]>();
+    for (const img of imgs) {
+      const pid = Number(img['product_id']);
+      const arr = imgMap.get(pid) ?? [];
+      arr.push(String(img['image_url'] ?? ''));
+      imgMap.set(pid, arr);
     }
-    logAudit(req.authUser!.id, req.authUser!.email, 'CREATE_PRODUCT', 'products', id, `${code} · ${d.name}`);
-    return db.prepare(`SELECT * FROM products WHERE id = ?`).get(id);
-  });
 
-  res.status(201).json({ product });
-});
+    const products = rows.map((r) => ({
+      ...r,
+      category_name: r['category_id'] ? catMap.get(Number(r['category_id'])) ?? null : null,
+      is_featured: Boolean(r['is_featured']),
+      allow_negative_override: Boolean(r['allow_negative_override']),
+      images: imgMap.get(Number(r['id'])) ?? [],
+    }));
 
-router.patch('/products/:id', requirePermission('products.manage'), (req: AuthRequest, res) => {
-  const id = Number(req.params['id']);
-  const existing = db.prepare(`SELECT * FROM products WHERE id = ?`).get(id) as Record<string, unknown> | undefined;
-  if (!existing) {
-    res.status(404).json({ error: 'Product not found' });
-    return;
-  }
-  const parsed = productSchema.partial().safeParse(req.body);
-  if (!parsed.success) {
-    res.status(400).json({ error: parsed.error.issues[0]?.message ?? 'Invalid product update' });
-    return;
-  }
-  const d = parsed.data;
-  withTransaction(() => {
-    db.prepare(
-      `UPDATE products SET
-        name = ?, sku = ?, barcode = ?, category_id = ?, manufacturer = ?, description = ?, specifications = ?,
-        purchase_price = ?, selling_price = ?, wholesale_price = ?, gst_rate = ?, hsn_code = ?, unit = ?,
-        min_stock_level = ?, allow_negative_override = ?, visibility = ?, is_featured = ?, updated_at = datetime('now')
-       WHERE id = ?`,
-    ).run(
-      d.name ?? existing['name'],
-      d.sku ?? existing['sku'],
-      d.barcode ?? existing['barcode'],
-      d.category_id !== undefined ? d.category_id : existing['category_id'],
-      d.manufacturer ?? existing['manufacturer'],
-      d.description ?? existing['description'],
-      d.specifications ?? existing['specifications'],
-      d.purchase_price ?? existing['purchase_price'],
-      d.selling_price ?? existing['selling_price'],
-      d.wholesale_price ?? existing['wholesale_price'],
-      d.gst_rate ?? existing['gst_rate'],
-      d.hsn_code ?? existing['hsn_code'],
-      d.unit ?? existing['unit'],
-      d.min_stock_level ?? existing['min_stock_level'],
-      d.allow_negative_override !== undefined ? (d.allow_negative_override ? 1 : 0) : existing['allow_negative_override'],
-      d.visibility ?? existing['visibility'],
-      d.is_featured !== undefined ? (d.is_featured ? 1 : 0) : existing['is_featured'],
-      id,
-    );
+    res.json({ products });
+  }),
+);
 
-    if (d.images) {
-      db.prepare(`DELETE FROM product_images WHERE product_id = ?`).run(id);
-      const insImg = db.prepare(
-        `INSERT INTO product_images (product_id, image_url, is_primary, sort_order) VALUES (?, ?, ?, ?)`,
-      );
-      d.images.forEach((url, idx) => insImg.run(id, url, idx === 0 ? 1 : 0, idx));
+router.post(
+  '/products',
+  requirePermission('products.manage'),
+  asyncHandler(async (req: AuthRequest, res) => {
+    const parsed = productSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: parsed.error.issues[0]?.message ?? 'Invalid product details' });
+      return;
     }
-    logAudit(req.authUser!.id, req.authUser!.email, 'UPDATE_PRODUCT', 'products', id, String(d.name ?? existing['name']));
-  });
-  res.json({ product: db.prepare(`SELECT * FROM products WHERE id = ?`).get(id) });
-});
+    const d = parsed.data;
+    const dup = await findOneDoc('products', {
+      sku: new RegExp(`^${d.sku.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i'),
+    });
+    if (dup) {
+      res.status(409).json({ error: `SKU "${d.sku}" already exists` });
+      return;
+    }
 
-router.post('/products/:id/duplicate', requirePermission('products.manage'), (req: AuthRequest, res) => {
-  const id = Number(req.params['id']);
-  const src = db.prepare(`SELECT * FROM products WHERE id = ?`).get(id) as Record<string, unknown> | undefined;
-  if (!src) {
-    res.status(404).json({ error: 'Product not found' });
-    return;
-  }
-  const code = nextSequentialCode('DE-PRD-', 'products', 'product_code');
-  const newSku = `${String(src['sku'])}-COPY-${Date.now().toString().slice(-4)}`;
-  const info = db
-    .prepare(
-      `INSERT INTO products (
-        product_code, name, sku, barcode, category_id, manufacturer, description, specifications,
-        purchase_price, selling_price, wholesale_price, gst_rate, hsn_code, unit, min_stock_level,
-        current_stock, visibility, is_featured
-      ) VALUES (?, ?, ?, '', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 'Draft', 0)`,
-    )
-    .run(
-      code,
-      `${String(src['name'])} (Copy)`,
-      newSku,
-      src['category_id'],
-      src['manufacturer'],
-      src['description'],
-      src['specifications'],
-      src['purchase_price'],
-      src['selling_price'],
-      src['wholesale_price'],
-      src['gst_rate'],
-      src['hsn_code'],
-      src['unit'],
-      src['min_stock_level'],
-    );
-  const newId = Number(info.lastInsertRowid);
-  const imgs = db.prepare(`SELECT image_url, is_primary, sort_order FROM product_images WHERE product_id = ?`).all(id) as Array<{
-    image_url: string;
-    is_primary: number;
-    sort_order: number;
-  }>;
-  for (const im of imgs) {
-    db.prepare(`INSERT INTO product_images (product_id, image_url, is_primary, sort_order) VALUES (?, ?, ?, ?)`).run(
-      newId,
-      im.image_url,
-      im.is_primary,
-      im.sort_order,
-    );
-  }
-  logAudit(req.authUser!.id, req.authUser!.email, 'DUPLICATE_PRODUCT', 'products', newId, `Duplicated from #${id}`);
-  res.status(201).json({ product: db.prepare(`SELECT * FROM products WHERE id = ?`).get(newId) });
-});
-
-router.post('/products/bulk-update', requirePermission('products.manage'), (req: AuthRequest, res) => {
-  const ids = Array.isArray(req.body?.ids) ? req.body.ids.map(Number).filter(Boolean) : [];
-  const visibility = req.body?.visibility;
-  if (!ids.length || !['Published', 'Draft', 'Archived'].includes(visibility)) {
-    res.status(400).json({ error: 'Select products and a valid visibility status' });
-    return;
-  }
-  const placeholders = ids.map(() => '?').join(',');
-  db.prepare(`UPDATE products SET visibility = ?, updated_at = datetime('now') WHERE id IN (${placeholders})`).run(
-    visibility,
-    ...ids,
-  );
-  logAudit(req.authUser!.id, req.authUser!.email, 'BULK_UPDATE_PRODUCTS', 'products', ids.join(','), `Set ${visibility}`);
-  res.json({ updated: ids.length });
-});
-
-router.post('/products/import', requirePermission('products.manage'), (req: AuthRequest, res) => {
-  const rows = Array.isArray(req.body?.rows) ? req.body.rows : [];
-  if (!rows.length) {
-    res.status(400).json({ error: 'No product rows provided' });
-    return;
-  }
-  let imported = 0;
-  let skipped = 0;
-  withTransaction(() => {
-    for (const raw of rows) {
-      const name = String(raw.name ?? '').trim();
-      const sku = String(raw.sku ?? '').trim();
-      if (!name || !sku) {
-        skipped++;
-        continue;
+    const product = await withStoreTransaction(async () => {
+      const code = await nextSequentialCode('DE-PRD-', 'products');
+      const now = nowIso();
+      const created = await insertDoc('products', {
+        product_code: code,
+        name: d.name,
+        sku: d.sku,
+        barcode: d.barcode,
+        category_id: d.category_id ?? null,
+        manufacturer: d.manufacturer,
+        description: d.description,
+        specifications: d.specifications,
+        purchase_price: d.purchase_price,
+        selling_price: d.selling_price,
+        wholesale_price: d.wholesale_price,
+        gst_rate: d.gst_rate,
+        hsn_code: d.hsn_code,
+        unit: d.unit,
+        min_stock_level: d.min_stock_level,
+        current_stock: d.current_stock,
+        allow_negative_override: d.allow_negative_override ? 1 : 0,
+        visibility: d.visibility,
+        is_featured: d.is_featured ? 1 : 0,
+        created_at: now,
+        updated_at: now,
+      });
+      const id = Number(created['id']);
+      if (d.images?.length) {
+        for (let idx = 0; idx < d.images.length; idx++) {
+          await insertDoc('product_images', {
+            product_id: id,
+            image_url: d.images[idx],
+            is_primary: idx === 0 ? 1 : 0,
+            sort_order: idx,
+          });
+        }
       }
-      const dup = db.prepare(`SELECT id FROM products WHERE lower(sku) = ?`).get(sku.toLowerCase());
-      if (dup) {
-        skipped++;
-        continue;
+      if (d.current_stock > 0) {
+        await insertDoc('stock_movements', {
+          product_id: id,
+          transaction_type: 'Stock In',
+          quantity: d.current_stock,
+          previous_stock: 0,
+          updated_stock: d.current_stock,
+          reason: 'Opening Stock',
+          reference_type: 'product',
+          reference_id: id,
+          reference_number: code,
+          user_id: req.authUser!.id,
+          created_at: now,
+        });
       }
-      const code = nextSequentialCode('DE-PRD-', 'products', 'product_code');
-      db.prepare(
-        `INSERT INTO products (
-          product_code, name, sku, manufacturer, description, purchase_price, selling_price, wholesale_price,
-          gst_rate, hsn_code, unit, min_stock_level, current_stock, visibility
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Draft')`,
-      ).run(
-        code,
-        name,
-        sku,
-        String(raw.manufacturer ?? ''),
-        String(raw.description ?? ''),
-        Number(raw.purchase_price ?? 0),
-        Number(raw.selling_price ?? 0),
-        Number(raw.wholesale_price ?? 0),
-        Number(raw.gst_rate ?? 12),
-        String(raw.hsn_code ?? ''),
-        String(raw.unit ?? 'Unit'),
-        Math.max(0, Number(raw.min_stock_level ?? 10)),
-        Math.max(0, Number(raw.current_stock ?? 0)),
-      );
-      imported++;
-    }
-  });
-  logAudit(req.authUser!.id, req.authUser!.email, 'IMPORT_PRODUCTS', 'products', '', `Imported ${imported}, skipped ${skipped}`);
-  res.json({ imported, skipped });
-});
-
-// --- INVENTORY MANAGEMENT ---
-router.get('/inventory', requirePermission('inventory.manage'), (_req, res) => {
-  const products = db
-    .prepare(
-      `SELECT p.id, p.product_code, p.name, p.sku, p.unit, p.current_stock, p.min_stock_level,
-              p.purchase_price, p.wholesale_price, p.selling_price, p.allow_negative_override,
-              p.visibility, pc.name as category_name
-       FROM products p
-       LEFT JOIN product_categories pc ON p.category_id = pc.id
-       WHERE p.visibility != 'Archived'
-       ORDER BY p.current_stock ASC, p.name ASC`,
-    )
-    .all() as Array<Record<string, unknown>>;
-
-  const movements = db
-    .prepare(
-      `SELECT sm.*, p.name as product_name, p.sku, p.unit, u.full_name as user_name
-       FROM stock_movements sm
-       INNER JOIN products p ON sm.product_id = p.id
-       LEFT JOIN users u ON sm.user_id = u.id
-       ORDER BY sm.id DESC LIMIT 200`,
-    )
-    .all();
-
-  const valuation = products.reduce<{ totalUnits: number; costValue: number; wholesaleValue: number }>(
-    (acc, p) => {
-      const qty = Math.max(0, Number(p['current_stock'] ?? 0));
-      acc.totalUnits += qty;
-      acc.costValue += qty * Number(p['purchase_price'] ?? 0);
-      acc.wholesaleValue += qty * Number(p['wholesale_price'] ?? p['selling_price'] ?? 0);
-      return acc;
-    },
-    { totalUnits: 0, costValue: 0, wholesaleValue: 0 },
-  );
-
-  res.json({ products, movements, valuation });
-});
-
-router.post('/inventory/adjust', requirePermission('inventory.manage'), (req: AuthRequest, res) => {
-  const productId = Number(req.body?.product_id);
-  const type = String(req.body?.transaction_type ?? '');
-  const quantity = Math.trunc(Number(req.body?.quantity ?? 0));
-  const reason = String(req.body?.reason ?? '').trim();
-  const referenceNumber = String(req.body?.reference_number ?? '').trim();
-
-  if (!productId || !['Stock In', 'Stock Out', 'Adjustment'].includes(type)) {
-    res.status(400).json({ error: 'Valid product and transaction type required' });
-    return;
-  }
-  if (!reason) {
-    res.status(400).json({ error: 'A reason is mandatory for every stock adjustment' });
-    return;
-  }
-  if (quantity === 0 || (type !== 'Adjustment' && quantity < 0)) {
-    res.status(400).json({ error: 'Quantity must be non-zero' });
-    return;
-  }
-
-  try {
-    const updatedProduct = withTransaction(() => {
-      const prod = db.prepare(`SELECT * FROM products WHERE id = ?`).get(productId) as Record<string, unknown> | undefined;
-      if (!prod) throw new Error('PRODUCT_NOT_FOUND');
-
-      const prevStock = Number(prod['current_stock']);
-      let delta = quantity;
-      if (type === 'Stock Out') delta = -Math.abs(quantity);
-      if (type === 'Stock In') delta = Math.abs(quantity);
-      const nextStock = prevStock + delta;
-
-      if (nextStock < 0 && !prod['allow_negative_override']) {
-        throw new Error(`NEGATIVE_STOCK:${prevStock}`);
-      }
-
-      db.prepare(`UPDATE products SET current_stock = ?, updated_at = datetime('now') WHERE id = ?`).run(
-        nextStock,
-        productId,
-      );
-
-      db.prepare(
-        `INSERT INTO stock_movements (product_id, transaction_type, quantity, previous_stock, updated_stock, reason, reference_type, reference_number, user_id)
-         VALUES (?, ?, ?, ?, ?, ?, 'manual', ?, ?)`,
-      ).run(productId, type, delta, prevStock, nextStock, reason, referenceNumber, req.authUser!.id);
-
-      checkAndTriggerLowStockAlert(productId);
-      logAudit(
-        req.authUser!.id,
-        req.authUser!.email,
-        'STOCK_ADJUST',
-        'products',
-        productId,
-        `${type}: ${prevStock} -> ${nextStock} (${reason})`,
-      );
-      return db.prepare(`SELECT * FROM products WHERE id = ?`).get(productId);
+      await logAudit(req.authUser!.id, req.authUser!.email, 'CREATE_PRODUCT', 'products', id, `${code} · ${d.name}`);
+      return created;
     });
 
-    res.json({ product: updatedProduct });
-  } catch (err) {
-    if (err instanceof Error) {
-      if (err.message === 'PRODUCT_NOT_FOUND') {
-        res.status(404).json({ error: 'Product not found' });
-        return;
-      }
-      if (err.message.startsWith('NEGATIVE_STOCK:')) {
-        const avail = err.message.split(':')[1];
-        res.status(400).json({
-          error: `Insufficient stock (Available: ${avail}). Negative inventory override is disabled for this product.`,
-        });
-        return;
-      }
+    res.status(201).json({ product });
+  }),
+);
+
+router.patch(
+  '/products/:id',
+  requirePermission('products.manage'),
+  asyncHandler(async (req: AuthRequest, res) => {
+    const id = Number(req.params['id']);
+    const existing = await findOneDoc('products', { id });
+    if (!existing) {
+      res.status(404).json({ error: 'Product not found' });
+      return;
     }
-    res.status(500).json({ error: 'Failed to update stock' });
-  }
-});
+    const parsed = productSchema.partial().safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: parsed.error.issues[0]?.message ?? 'Invalid product update' });
+      return;
+    }
+    const d = parsed.data;
+    await withStoreTransaction(async () => {
+      await updateOneDoc(
+        'products',
+        { id },
+        {
+          name: d.name ?? existing['name'],
+          sku: d.sku ?? existing['sku'],
+          barcode: d.barcode ?? existing['barcode'],
+          category_id: d.category_id !== undefined ? d.category_id : existing['category_id'],
+          manufacturer: d.manufacturer ?? existing['manufacturer'],
+          description: d.description ?? existing['description'],
+          specifications: d.specifications ?? existing['specifications'],
+          purchase_price: d.purchase_price ?? existing['purchase_price'],
+          selling_price: d.selling_price ?? existing['selling_price'],
+          wholesale_price: d.wholesale_price ?? existing['wholesale_price'],
+          gst_rate: d.gst_rate ?? existing['gst_rate'],
+          hsn_code: d.hsn_code ?? existing['hsn_code'],
+          unit: d.unit ?? existing['unit'],
+          min_stock_level: d.min_stock_level ?? existing['min_stock_level'],
+          allow_negative_override:
+            d.allow_negative_override !== undefined
+              ? d.allow_negative_override
+                ? 1
+                : 0
+              : existing['allow_negative_override'],
+          visibility: d.visibility ?? existing['visibility'],
+          is_featured: d.is_featured !== undefined ? (d.is_featured ? 1 : 0) : existing['is_featured'],
+          updated_at: nowIso(),
+        },
+      );
+
+      if (d.images) {
+        await deleteManyDocs('product_images', { product_id: id });
+        for (let idx = 0; idx < d.images.length; idx++) {
+          await insertDoc('product_images', {
+            product_id: id,
+            image_url: d.images[idx],
+            is_primary: idx === 0 ? 1 : 0,
+            sort_order: idx,
+          });
+        }
+      }
+      await logAudit(req.authUser!.id, req.authUser!.email, 'UPDATE_PRODUCT', 'products', id, String(d.name ?? existing['name']));
+    });
+    res.json({ product: await findOneDoc('products', { id }) });
+  }),
+);
+
+router.post(
+  '/products/:id/duplicate',
+  requirePermission('products.manage'),
+  asyncHandler(async (req: AuthRequest, res) => {
+    const id = Number(req.params['id']);
+    const src = await findOneDoc('products', { id });
+    if (!src) {
+      res.status(404).json({ error: 'Product not found' });
+      return;
+    }
+    const code = await nextSequentialCode('DE-PRD-', 'products');
+    const newSku = `${String(src['sku'])}-COPY-${Date.now().toString().slice(-4)}`;
+    const now = nowIso();
+    const created = await insertDoc('products', {
+      product_code: code,
+      name: `${String(src['name'])} (Copy)`,
+      sku: newSku,
+      barcode: '',
+      category_id: src['category_id'] ?? null,
+      manufacturer: src['manufacturer'] ?? '',
+      description: src['description'] ?? '',
+      specifications: src['specifications'] ?? '',
+      purchase_price: src['purchase_price'] ?? 0,
+      selling_price: src['selling_price'] ?? 0,
+      wholesale_price: src['wholesale_price'] ?? 0,
+      gst_rate: src['gst_rate'] ?? 12,
+      hsn_code: src['hsn_code'] ?? '',
+      unit: src['unit'] ?? 'Unit',
+      min_stock_level: src['min_stock_level'] ?? 10,
+      current_stock: 0,
+      allow_negative_override: 0,
+      visibility: 'Draft',
+      is_featured: 0,
+      created_at: now,
+      updated_at: now,
+    });
+    const newId = Number(created['id']);
+    const imgs = await findDocs('product_images', { product_id: id });
+    for (const im of imgs) {
+      await insertDoc('product_images', {
+        product_id: newId,
+        image_url: im['image_url'],
+        is_primary: im['is_primary'],
+        sort_order: im['sort_order'],
+      });
+    }
+    await logAudit(req.authUser!.id, req.authUser!.email, 'DUPLICATE_PRODUCT', 'products', newId, `Duplicated from #${id}`);
+    res.status(201).json({ product: created });
+  }),
+);
+
+router.post(
+  '/products/bulk-update',
+  requirePermission('products.manage'),
+  asyncHandler(async (req: AuthRequest, res) => {
+    const ids: number[] = Array.isArray(req.body?.ids) ? req.body.ids.map(Number).filter(Boolean) : [];
+    const visibility = String(req.body?.visibility ?? '');
+    if (!ids.length || !['Published', 'Draft', 'Archived'].includes(visibility)) {
+      res.status(400).json({ error: 'Select products and a valid visibility status' });
+      return;
+    }
+    await updateManyDocs('products', { id: { $in: ids } }, { visibility, updated_at: nowIso() });
+    await logAudit(req.authUser!.id, req.authUser!.email, 'BULK_UPDATE_PRODUCTS', 'products', ids.join(','), `Set ${visibility}`);
+    res.json({ updated: ids.length });
+  }),
+);
+
+router.post(
+  '/products/import',
+  requirePermission('products.manage'),
+  asyncHandler(async (req: AuthRequest, res) => {
+    const rows = Array.isArray(req.body?.rows) ? req.body.rows : [];
+    if (!rows.length) {
+      res.status(400).json({ error: 'No product rows provided' });
+      return;
+    }
+    let imported = 0;
+    let skipped = 0;
+    await withStoreTransaction(async () => {
+      const now = nowIso();
+      for (const raw of rows) {
+        const name = String(raw.name ?? '').trim();
+        const sku = String(raw.sku ?? '').trim();
+        if (!name || !sku) {
+          skipped++;
+          continue;
+        }
+        const dup = await findOneDoc('products', {
+          sku: new RegExp(`^${sku.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i'),
+        });
+        if (dup) {
+          skipped++;
+          continue;
+        }
+        const code = await nextSequentialCode('DE-PRD-', 'products');
+        await insertDoc('products', {
+          product_code: code,
+          name,
+          sku,
+          barcode: '',
+          category_id: null,
+          manufacturer: String(raw.manufacturer ?? ''),
+          description: String(raw.description ?? ''),
+          specifications: '',
+          purchase_price: Number(raw.purchase_price ?? 0),
+          selling_price: Number(raw.selling_price ?? 0),
+          wholesale_price: Number(raw.wholesale_price ?? 0),
+          gst_rate: Number(raw.gst_rate ?? 12),
+          hsn_code: String(raw.hsn_code ?? ''),
+          unit: String(raw.unit ?? 'Unit'),
+          min_stock_level: Math.max(0, Number(raw.min_stock_level ?? 10)),
+          current_stock: Math.max(0, Number(raw.current_stock ?? 0)),
+          allow_negative_override: 0,
+          visibility: 'Draft',
+          is_featured: 0,
+          created_at: now,
+          updated_at: now,
+        });
+        imported++;
+      }
+    });
+    await logAudit(req.authUser!.id, req.authUser!.email, 'IMPORT_PRODUCTS', 'products', '', `Imported ${imported}, skipped ${skipped}`);
+    res.json({ imported, skipped });
+  }),
+);
+
+// --- INVENTORY MANAGEMENT ---
+router.get(
+  '/inventory',
+  requirePermission('inventory.manage'),
+  asyncHandler(async (_req, res) => {
+    const [rawProds, categories, rawMovements, users] = await Promise.all([
+      findDocs('products', { visibility: { $ne: 'Archived' } }, { sort: { current_stock: 1, name: 1 } }),
+      findDocs('product_categories'),
+      findDocs('stock_movements', {}, { sort: { id: -1 }, limit: 200 }),
+      findDocs('users'),
+    ]);
+
+    const catMap = new Map(categories.map((c) => [Number(c['id']), String(c['name'] ?? '')]));
+    const allProds = await findDocs('products');
+    const prodMap = new Map(allProds.map((p) => [Number(p['id']), p]));
+    const userMap = new Map(users.map((u) => [Number(u['id']), String(u['full_name'] ?? '')]));
+
+    const products = rawProds.map((p) => ({
+      id: p['id'],
+      product_code: p['product_code'],
+      name: p['name'],
+      sku: p['sku'],
+      unit: p['unit'],
+      current_stock: p['current_stock'],
+      min_stock_level: p['min_stock_level'],
+      purchase_price: p['purchase_price'],
+      wholesale_price: p['wholesale_price'],
+      selling_price: p['selling_price'],
+      allow_negative_override: p['allow_negative_override'],
+      visibility: p['visibility'],
+      category_name: p['category_id'] ? catMap.get(Number(p['category_id'])) ?? null : null,
+    }));
+
+    const movements = rawMovements
+      .map((sm) => {
+        const prod = prodMap.get(Number(sm['product_id']));
+        if (!prod) return null;
+        return {
+          ...sm,
+          product_name: prod['name'],
+          sku: prod['sku'],
+          unit: prod['unit'],
+          user_name: sm['user_id'] ? userMap.get(Number(sm['user_id'])) ?? null : null,
+        };
+      })
+      .filter(Boolean);
+
+    const valuation = products.reduce<{ totalUnits: number; costValue: number; wholesaleValue: number }>(
+      (acc, p) => {
+        const qty = Math.max(0, Number(p['current_stock'] ?? 0));
+        acc.totalUnits += qty;
+        acc.costValue += qty * Number(p['purchase_price'] ?? 0);
+        acc.wholesaleValue += qty * Number(p['wholesale_price'] ?? p['selling_price'] ?? 0);
+        return acc;
+      },
+      { totalUnits: 0, costValue: 0, wholesaleValue: 0 },
+    );
+
+    res.json({ products, movements, valuation });
+  }),
+);
+
+router.post(
+  '/inventory/adjust',
+  requirePermission('inventory.manage'),
+  asyncHandler(async (req: AuthRequest, res) => {
+    const productId = Number(req.body?.product_id);
+    const type = String(req.body?.transaction_type ?? '');
+    const quantity = Math.trunc(Number(req.body?.quantity ?? 0));
+    const reason = String(req.body?.reason ?? '').trim();
+    const referenceNumber = String(req.body?.reference_number ?? '').trim();
+
+    if (!productId || !['Stock In', 'Stock Out', 'Adjustment'].includes(type)) {
+      res.status(400).json({ error: 'Valid product and transaction type required' });
+      return;
+    }
+    if (!reason) {
+      res.status(400).json({ error: 'A reason is mandatory for every stock adjustment' });
+      return;
+    }
+    if (quantity === 0 || (type !== 'Adjustment' && quantity < 0)) {
+      res.status(400).json({ error: 'Quantity must be non-zero' });
+      return;
+    }
+
+    try {
+      const updatedProduct = await withStoreTransaction(async () => {
+        const prod = await findOneDoc('products', { id: productId });
+        if (!prod) throw new Error('PRODUCT_NOT_FOUND');
+
+        const prevStock = Number(prod['current_stock']);
+        let delta = quantity;
+        if (type === 'Stock Out') delta = -Math.abs(quantity);
+        if (type === 'Stock In') delta = Math.abs(quantity);
+        const nextStock = prevStock + delta;
+
+        if (nextStock < 0 && !Number(prod['allow_negative_override'])) {
+          throw new Error(`NEGATIVE_STOCK:${prevStock}`);
+        }
+
+        const now = nowIso();
+        await updateOneDoc('products', { id: productId }, { current_stock: nextStock, updated_at: now });
+        await insertDoc('stock_movements', {
+          product_id: productId,
+          transaction_type: type,
+          quantity: delta,
+          previous_stock: prevStock,
+          updated_stock: nextStock,
+          reason,
+          reference_type: 'manual',
+          reference_id: null,
+          reference_number: referenceNumber,
+          user_id: req.authUser!.id,
+          created_at: now,
+        });
+
+        await checkAndTriggerLowStockAlert(productId);
+        await logAudit(
+          req.authUser!.id,
+          req.authUser!.email,
+          'STOCK_ADJUST',
+          'products',
+          productId,
+          `${type}: ${prevStock} -> ${nextStock} (${reason})`,
+        );
+        return findOneDoc('products', { id: productId });
+      });
+
+      res.json({ product: updatedProduct });
+    } catch (err) {
+      if (err instanceof Error) {
+        if (err.message === 'PRODUCT_NOT_FOUND') {
+          res.status(404).json({ error: 'Product not found' });
+          return;
+        }
+        if (err.message.startsWith('NEGATIVE_STOCK:')) {
+          const avail = err.message.split(':')[1];
+          res.status(400).json({
+            error: `Insufficient stock (Available: ${avail}). Negative inventory override is disabled for this product.`,
+          });
+          return;
+        }
+      }
+      throw err;
+    }
+  }),
+);
 
 // --- SUPPLIERS & PURCHASES ---
 const supplierSchema = z.object({
@@ -579,285 +692,357 @@ const supplierSchema = z.object({
   notes: z.string().trim().max(1500).optional().default(''),
 });
 
-router.get('/suppliers', requirePermission('suppliers.manage'), (_req, res) => {
-  const suppliers = db
-    .prepare(
-      `SELECT s.*,
-              (SELECT COUNT(*) FROM purchase_orders po WHERE po.supplier_id = s.id) as po_count,
-              COALESCE((SELECT SUM(po.total_amount - po.paid_amount) FROM purchase_orders po WHERE po.supplier_id = s.id AND po.status != 'Closed'), 0) as payable_balance
-       FROM suppliers s WHERE s.is_archived = 0 ORDER BY s.id DESC`,
-    )
-    .all();
-  res.json({ suppliers });
-});
-
-router.post('/suppliers', requirePermission('suppliers.manage'), (req: AuthRequest, res) => {
-  const parsed = supplierSchema.safeParse(req.body);
-  if (!parsed.success) {
-    res.status(400).json({ error: parsed.error.issues[0]?.message ?? 'Invalid supplier details' });
-    return;
-  }
-  const d = parsed.data;
-  const code = nextSequentialCode('DE-SUP-', 'suppliers', 'supplier_code');
-  const info = db
-    .prepare(
-      `INSERT INTO suppliers (supplier_code, name, company_name, phone, email, gstin, address, contact_person, notes)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    )
-    .run(code, d.name, d.company_name, d.phone, d.email, d.gstin.toUpperCase(), d.address, d.contact_person, d.notes);
-  logAudit(req.authUser!.id, req.authUser!.email, 'CREATE_SUPPLIER', 'suppliers', Number(info.lastInsertRowid), d.company_name);
-  res.status(201).json({ supplier: db.prepare(`SELECT * FROM suppliers WHERE id = ?`).get(Number(info.lastInsertRowid)) });
-});
-
-router.patch('/suppliers/:id', requirePermission('suppliers.manage'), (req: AuthRequest, res) => {
-  const id = Number(req.params['id']);
-  const existing = db.prepare(`SELECT * FROM suppliers WHERE id = ?`).get(id) as Record<string, unknown> | undefined;
-  if (!existing) {
-    res.status(404).json({ error: 'Supplier not found' });
-    return;
-  }
-  const parsed = supplierSchema.partial().safeParse(req.body);
-  if (!parsed.success) {
-    res.status(400).json({ error: parsed.error.issues[0]?.message ?? 'Invalid supplier update' });
-    return;
-  }
-  const d = parsed.data;
-  db.prepare(
-    `UPDATE suppliers SET name = ?, company_name = ?, phone = ?, email = ?, gstin = ?, address = ?, contact_person = ?, notes = ?, updated_at = datetime('now') WHERE id = ?`,
-  ).run(
-    d.name ?? existing['name'],
-    d.company_name ?? existing['company_name'],
-    d.phone ?? existing['phone'],
-    d.email ?? existing['email'],
-    (d.gstin ?? String(existing['gstin'] ?? '')).toUpperCase(),
-    d.address ?? existing['address'],
-    d.contact_person ?? existing['contact_person'],
-    d.notes ?? existing['notes'],
-    id,
-  );
-  res.json({ supplier: db.prepare(`SELECT * FROM suppliers WHERE id = ?`).get(id) });
-});
-
-router.get('/suppliers/:id', requirePermission('suppliers.manage'), (req, res) => {
-  const id = Number(req.params['id']);
-  const supplier = db.prepare(`SELECT * FROM suppliers WHERE id = ?`).get(id);
-  if (!supplier) {
-    res.status(404).json({ error: 'Supplier not found' });
-    return;
-  }
-  const orders = db.prepare(`SELECT * FROM purchase_orders WHERE supplier_id = ? ORDER BY id DESC`).all(id);
-  const payments = db.prepare(`SELECT * FROM supplier_payments WHERE supplier_id = ? ORDER BY id DESC`).all(id);
-  res.json({ supplier, orders, payments });
-});
-
-router.get('/purchases', requirePermission('suppliers.manage'), (_req, res) => {
-  const purchases = db
-    .prepare(
-      `SELECT po.*, s.company_name as supplier_name, s.supplier_code
-       FROM purchase_orders po
-       INNER JOIN suppliers s ON po.supplier_id = s.id
-       ORDER BY po.id DESC`,
-    )
-    .all() as Array<Record<string, unknown>>;
-  const items = db.prepare(`SELECT * FROM purchase_order_items`).all() as Array<Record<string, unknown>>;
-  const itemMap = new Map<number, Array<Record<string, unknown>>>();
-  for (const it of items) {
-    const pid = Number(it['purchase_order_id']);
-    const arr = itemMap.get(pid) ?? [];
-    arr.push(it);
-    itemMap.set(pid, arr);
-  }
-  res.json({
-    purchases: purchases.map((p) => ({ ...p, items: itemMap.get(Number(p['id'])) ?? [] })),
-  });
-});
-
-router.post('/purchases', requirePermission('suppliers.manage'), (req: AuthRequest, res) => {
-  const supplierId = Number(req.body?.supplier_id);
-  const items = Array.isArray(req.body?.items) ? req.body.items : [];
-  if (!supplierId || !items.length) {
-    res.status(400).json({ error: 'Supplier and at least one purchase item are required' });
-    return;
-  }
-
-  const po = withTransaction(() => {
-    const poPrefixRow = db.prepare(`SELECT value FROM business_settings WHERE key = 'po_prefix'`).get() as { value: string } | undefined;
-    const prefix = poPrefixRow?.value || 'DE-PO-';
-    const poNumber = nextSequentialCode(prefix, 'purchase_orders', 'po_number');
-
-    let subtotal = 0;
-    let taxAmount = 0;
-    const preparedItems = items.map((it: Record<string, unknown>) => {
-      const prod = db.prepare(`SELECT id, name FROM products WHERE id = ?`).get(Number(it['product_id'])) as {
-        id: number;
-        name: string;
-      };
-      const qty = Math.max(1, Math.trunc(Number(it['quantity_ordered'] ?? 1)));
-      const cost = Math.max(0, Number(it['unit_cost'] ?? 0));
-      const gst = Math.max(0, Number(it['gst_rate'] ?? 0));
-      const lineBase = qty * cost;
-      const lineTax = (lineBase * gst) / 100;
-      subtotal += lineBase;
-      taxAmount += lineTax;
+router.get(
+  '/suppliers',
+  requirePermission('suppliers.manage'),
+  asyncHandler(async (_req, res) => {
+    const [rawSuppliers, purchaseOrders] = await Promise.all([
+      findDocs('suppliers', { is_archived: 0 }, { sort: { id: -1 } }),
+      findDocs('purchase_orders'),
+    ]);
+    const poStats = new Map<number, { count: number; payable: number }>();
+    for (const po of purchaseOrders) {
+      const sid = Number(po['supplier_id']);
+      const cur = poStats.get(sid) ?? { count: 0, payable: 0 };
+      cur.count += 1;
+      if (String(po['status']) !== 'Closed') {
+        cur.payable += Number(po['total_amount'] ?? 0) - Number(po['paid_amount'] ?? 0);
+      }
+      poStats.set(sid, cur);
+    }
+    const suppliers = rawSuppliers.map((s) => {
+      const st = poStats.get(Number(s['id'])) ?? { count: 0, payable: 0 };
       return {
-        product_id: prod.id,
-        product_name: prod.name,
-        quantity_ordered: qty,
-        unit_cost: cost,
-        gst_rate: gst,
-        line_total: Number((lineBase + lineTax).toFixed(2)),
+        ...s,
+        po_count: st.count,
+        payable_balance: st.payable,
       };
     });
+    res.json({ suppliers });
+  }),
+);
 
-    const totalAmount = Number((subtotal + taxAmount).toFixed(2));
-    const info = db
-      .prepare(
-        `INSERT INTO purchase_orders (po_number, supplier_id, status, supplier_invoice_no, order_date, expected_date, subtotal, tax_amount, total_amount, notes, created_by)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      )
-      .run(
-        poNumber,
-        supplierId,
-        String(req.body?.status ?? 'Ordered'),
-        String(req.body?.supplier_invoice_no ?? ''),
-        String(req.body?.order_date ?? new Date().toISOString().slice(0, 10)),
-        String(req.body?.expected_date ?? ''),
-        Number(subtotal.toFixed(2)),
-        Number(taxAmount.toFixed(2)),
-        totalAmount,
-        String(req.body?.notes ?? ''),
-        req.authUser!.id,
-      );
-    const poId = Number(info.lastInsertRowid);
-    const insItem = db.prepare(
-      `INSERT INTO purchase_order_items (purchase_order_id, product_id, product_name, quantity_ordered, quantity_received, unit_cost, gst_rate, line_total)
-       VALUES (?, ?, ?, ?, 0, ?, ?, ?)`,
-    );
-    for (const pi of preparedItems) {
-      insItem.run(poId, pi.product_id, pi.product_name, pi.quantity_ordered, pi.unit_cost, pi.gst_rate, pi.line_total);
+router.post(
+  '/suppliers',
+  requirePermission('suppliers.manage'),
+  asyncHandler(async (req: AuthRequest, res) => {
+    const parsed = supplierSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: parsed.error.issues[0]?.message ?? 'Invalid supplier details' });
+      return;
     }
-    logAudit(req.authUser!.id, req.authUser!.email, 'CREATE_PURCHASE_ORDER', 'purchase_orders', poId, poNumber);
-    return db.prepare(`SELECT * FROM purchase_orders WHERE id = ?`).get(poId);
-  });
+    const d = parsed.data;
+    const code = await nextSequentialCode('DE-SUP-', 'suppliers');
+    const now = nowIso();
+    const supplier = await insertDoc('suppliers', {
+      supplier_code: code,
+      name: d.name,
+      company_name: d.company_name,
+      phone: d.phone,
+      email: d.email,
+      gstin: d.gstin.toUpperCase(),
+      address: d.address,
+      contact_person: d.contact_person,
+      notes: d.notes,
+      is_archived: 0,
+      created_at: now,
+      updated_at: now,
+    });
+    await logAudit(req.authUser!.id, req.authUser!.email, 'CREATE_SUPPLIER', 'suppliers', Number(supplier['id']), d.company_name);
+    res.status(201).json({ supplier });
+  }),
+);
 
-  res.status(201).json({ purchase: po });
-});
+router.patch(
+  '/suppliers/:id',
+  requirePermission('suppliers.manage'),
+  asyncHandler(async (req, res) => {
+    const id = Number(req.params['id']);
+    const existing = await findOneDoc('suppliers', { id });
+    if (!existing) {
+      res.status(404).json({ error: 'Supplier not found' });
+      return;
+    }
+    const parsed = supplierSchema.partial().safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: parsed.error.issues[0]?.message ?? 'Invalid supplier update' });
+      return;
+    }
+    const d = parsed.data;
+    await updateOneDoc(
+      'suppliers',
+      { id },
+      {
+        name: d.name ?? existing['name'],
+        company_name: d.company_name ?? existing['company_name'],
+        phone: d.phone ?? existing['phone'],
+        email: d.email ?? existing['email'],
+        gstin: (d.gstin ?? String(existing['gstin'] ?? '')).toUpperCase(),
+        address: d.address ?? existing['address'],
+        contact_person: d.contact_person ?? existing['contact_person'],
+        notes: d.notes ?? existing['notes'],
+        updated_at: nowIso(),
+      },
+    );
+    res.json({ supplier: await findOneDoc('suppliers', { id }) });
+  }),
+);
 
-router.post('/purchases/:id/receive', requirePermission('purchases.receive'), (req: AuthRequest, res) => {
-  const poId = Number(req.params['id']);
-  const receipts = Array.isArray(req.body?.items) ? req.body.items : [];
-  if (!receipts.length) {
-    res.status(400).json({ error: 'Specify quantities received' });
-    return;
-  }
+router.get(
+  '/suppliers/:id',
+  requirePermission('suppliers.manage'),
+  asyncHandler(async (req, res) => {
+    const id = Number(req.params['id']);
+    const supplier = await findOneDoc('suppliers', { id });
+    if (!supplier) {
+      res.status(404).json({ error: 'Supplier not found' });
+      return;
+    }
+    const [orders, payments] = await Promise.all([
+      findDocs('purchase_orders', { supplier_id: id }, { sort: { id: -1 } }),
+      findDocs('supplier_payments', { supplier_id: id }, { sort: { id: -1 } }),
+    ]);
+    res.json({ supplier, orders, payments });
+  }),
+);
 
-  try {
-    const result = withTransaction(() => {
-      const po = db.prepare(`SELECT * FROM purchase_orders WHERE id = ?`).get(poId) as Record<string, unknown> | undefined;
-      if (!po) throw new Error('PO_NOT_FOUND');
+router.get(
+  '/purchases',
+  requirePermission('suppliers.manage'),
+  asyncHandler(async (_req, res) => {
+    const [rawPurchases, suppliers, items] = await Promise.all([
+      findDocs('purchase_orders', {}, { sort: { id: -1 } }),
+      findDocs('suppliers'),
+      findDocs('purchase_order_items'),
+    ]);
+    const supMap = new Map(suppliers.map((s) => [Number(s['id']), s]));
+    const itemMap = new Map<number, Array<Record<string, unknown>>>();
+    for (const it of items) {
+      const pid = Number(it['purchase_order_id']);
+      const arr = itemMap.get(pid) ?? [];
+      arr.push(it);
+      itemMap.set(pid, arr);
+    }
 
-      for (const rec of receipts) {
-        const itemId = Number(rec.item_id);
-        const receiveNow = Math.max(0, Math.trunc(Number(rec.receive_qty ?? 0)));
-        if (receiveNow <= 0) continue;
+    const purchases = rawPurchases
+      .map((p) => {
+        const sup = supMap.get(Number(p['supplier_id']));
+        if (!sup) return null;
+        return {
+          ...p,
+          supplier_name: sup['company_name'],
+          supplier_code: sup['supplier_code'],
+          items: itemMap.get(Number(p['id'])) ?? [],
+        };
+      })
+      .filter(Boolean);
 
-        const item = db
-          .prepare(`SELECT * FROM purchase_order_items WHERE id = ? AND purchase_order_id = ?`)
-          .get(itemId, poId) as Record<string, unknown> | undefined;
-        if (!item) continue;
+    res.json({ purchases });
+  }),
+);
 
-        const remaining = Number(item['quantity_ordered']) - Number(item['quantity_received']);
-        const actualReceive = Math.min(receiveNow, Math.max(0, remaining));
-        if (actualReceive <= 0) continue;
+router.post(
+  '/purchases',
+  requirePermission('suppliers.manage'),
+  asyncHandler(async (req: AuthRequest, res) => {
+    const supplierId = Number(req.body?.supplier_id);
+    const items = Array.isArray(req.body?.items) ? req.body.items : [];
+    if (!supplierId || !items.length) {
+      res.status(400).json({ error: 'Supplier and at least one purchase item are required' });
+      return;
+    }
 
-        const newReceived = Number(item['quantity_received']) + actualReceive;
-        db.prepare(`UPDATE purchase_order_items SET quantity_received = ? WHERE id = ?`).run(newReceived, itemId);
+    const po = await withStoreTransaction(async () => {
+      const poPrefixRow = await findOneDoc('business_settings', { key: 'po_prefix' });
+      const prefix = poPrefixRow?.['value'] ? String(poPrefixRow['value']) : 'DE-PO-';
+      const poNumber = await nextSequentialCode(prefix, 'purchase_orders');
 
-        const prod = db
-          .prepare(`SELECT current_stock FROM products WHERE id = ?`)
-          .get(Number(item['product_id'])) as { current_stock: number };
-        const prevStock = prod.current_stock;
-        const updatedStock = prevStock + actualReceive;
-        db.prepare(`UPDATE products SET current_stock = ?, purchase_price = CASE WHEN purchase_price = 0 THEN ? ELSE purchase_price END, updated_at = datetime('now') WHERE id = ?`).run(
-          updatedStock,
-          Number(item['unit_cost']),
-          Number(item['product_id']),
-        );
+      let subtotal = 0;
+      let taxAmount = 0;
+      const preparedItems: Array<{
+        product_id: number;
+        product_name: string;
+        quantity_ordered: number;
+        unit_cost: number;
+        gst_rate: number;
+        line_total: number;
+      }> = [];
 
-        db.prepare(
-          `INSERT INTO stock_movements (product_id, transaction_type, quantity, previous_stock, updated_stock, reason, reference_type, reference_id, reference_number, user_id)
-           VALUES (?, 'Stock In', ?, ?, ?, 'Purchase Order Received', 'purchase_order', ?, ?, ?)`,
-        ).run(
-          Number(item['product_id']),
-          actualReceive,
-          prevStock,
-          updatedStock,
-          poId,
-          String(po['po_number']),
-          req.authUser!.id,
-        );
+      for (const it of items as Array<Record<string, unknown>>) {
+        const prod = await findOneDoc('products', { id: Number(it['product_id']) });
+        if (!prod) continue;
+        const qty = Math.max(1, Math.trunc(Number(it['quantity_ordered'] ?? 1)));
+        const cost = Math.max(0, Number(it['unit_cost'] ?? 0));
+        const gst = Math.max(0, Number(it['gst_rate'] ?? 0));
+        const lineBase = qty * cost;
+        const lineTax = (lineBase * gst) / 100;
+        subtotal += lineBase;
+        taxAmount += lineTax;
+        preparedItems.push({
+          product_id: Number(prod['id']),
+          product_name: String(prod['name']),
+          quantity_ordered: qty,
+          unit_cost: cost,
+          gst_rate: gst,
+          line_total: Number((lineBase + lineTax).toFixed(2)),
+        });
       }
 
-      const allItems = db
-        .prepare(`SELECT quantity_ordered, quantity_received FROM purchase_order_items WHERE purchase_order_id = ?`)
-        .all(poId) as Array<{ quantity_ordered: number; quantity_received: number }>;
-      const allDone = allItems.every((x) => x.quantity_received >= x.quantity_ordered);
-      const anyReceived = allItems.some((x) => x.quantity_received > 0);
-      const nextStatus = allDone ? 'Received' : anyReceived ? 'Partially Received' : String(po['status']);
-
-      db.prepare(`UPDATE purchase_orders SET status = ?, updated_at = datetime('now') WHERE id = ?`).run(nextStatus, poId);
-      logAudit(req.authUser!.id, req.authUser!.email, 'RECEIVE_PURCHASE', 'purchase_orders', poId, `Status: ${nextStatus}`);
-      return db.prepare(`SELECT * FROM purchase_orders WHERE id = ?`).get(poId);
+      const totalAmount = Number((subtotal + taxAmount).toFixed(2));
+      const now = nowIso();
+      const createdPo = await insertDoc('purchase_orders', {
+        po_number: poNumber,
+        supplier_id: supplierId,
+        status: String(req.body?.status ?? 'Ordered'),
+        supplier_invoice_no: String(req.body?.supplier_invoice_no ?? ''),
+        order_date: String(req.body?.order_date ?? todayDate()),
+        expected_date: String(req.body?.expected_date ?? ''),
+        subtotal: Number(subtotal.toFixed(2)),
+        tax_amount: Number(taxAmount.toFixed(2)),
+        total_amount: totalAmount,
+        paid_amount: 0,
+        notes: String(req.body?.notes ?? ''),
+        created_by: req.authUser!.id,
+        created_at: now,
+        updated_at: now,
+      });
+      const poId = Number(createdPo['id']);
+      for (const pi of preparedItems) {
+        await insertDoc('purchase_order_items', {
+          purchase_order_id: poId,
+          product_id: pi.product_id,
+          product_name: pi.product_name,
+          quantity_ordered: pi.quantity_ordered,
+          quantity_received: 0,
+          unit_cost: pi.unit_cost,
+          gst_rate: pi.gst_rate,
+          line_total: pi.line_total,
+        });
+      }
+      await logAudit(req.authUser!.id, req.authUser!.email, 'CREATE_PURCHASE_ORDER', 'purchase_orders', poId, poNumber);
+      return createdPo;
     });
-    res.json({ purchase: result });
-  } catch (err) {
-    if (err instanceof Error && err.message === 'PO_NOT_FOUND') {
+
+    res.status(201).json({ purchase: po });
+  }),
+);
+
+router.post(
+  '/purchases/:id/receive',
+  requirePermission('purchases.receive'),
+  asyncHandler(async (req: AuthRequest, res) => {
+    const poId = Number(req.params['id']);
+    const receipts = Array.isArray(req.body?.items) ? req.body.items : [];
+    if (!receipts.length) {
+      res.status(400).json({ error: 'Specify quantities received' });
+      return;
+    }
+
+    try {
+      const result = await withStoreTransaction(async () => {
+        const po = await findOneDoc('purchase_orders', { id: poId });
+        if (!po) throw new Error('PO_NOT_FOUND');
+
+        const now = nowIso();
+        for (const rec of receipts as Array<Record<string, unknown>>) {
+          const itemId = Number(rec['item_id']);
+          const receiveNow = Math.max(0, Math.trunc(Number(rec['receive_qty'] ?? 0)));
+          if (receiveNow <= 0) continue;
+
+          const item = await findOneDoc('purchase_order_items', { id: itemId, purchase_order_id: poId });
+          if (!item) continue;
+
+          const remaining = Number(item['quantity_ordered']) - Number(item['quantity_received']);
+          const actualReceive = Math.min(receiveNow, Math.max(0, remaining));
+          if (actualReceive <= 0) continue;
+
+          const newReceived = Number(item['quantity_received']) + actualReceive;
+          await updateOneDoc('purchase_order_items', { id: itemId }, { quantity_received: newReceived });
+
+          const productId = Number(item['product_id']);
+          const prod = await findOneDoc('products', { id: productId });
+          if (!prod) continue;
+          const prevStock = Number(prod['current_stock']);
+          const updatedStock = prevStock + actualReceive;
+          const nextCost = Number(prod['purchase_price']) === 0 ? Number(item['unit_cost']) : Number(prod['purchase_price']);
+
+          await updateOneDoc(
+            'products',
+            { id: productId },
+            { current_stock: updatedStock, purchase_price: nextCost, updated_at: now },
+          );
+
+          await insertDoc('stock_movements', {
+            product_id: productId,
+            transaction_type: 'Stock In',
+            quantity: actualReceive,
+            previous_stock: prevStock,
+            updated_stock: updatedStock,
+            reason: 'Purchase Order Received',
+            reference_type: 'purchase_order',
+            reference_id: poId,
+            reference_number: String(po['po_number']),
+            user_id: req.authUser!.id,
+            created_at: now,
+          });
+        }
+
+        const allItems = await findDocs('purchase_order_items', { purchase_order_id: poId });
+        const allDone = allItems.every((x) => Number(x['quantity_received']) >= Number(x['quantity_ordered']));
+        const anyReceived = allItems.some((x) => Number(x['quantity_received']) > 0);
+        const nextStatus = allDone ? 'Received' : anyReceived ? 'Partially Received' : String(po['status']);
+
+        await updateOneDoc('purchase_orders', { id: poId }, { status: nextStatus, updated_at: now });
+        await logAudit(req.authUser!.id, req.authUser!.email, 'RECEIVE_PURCHASE', 'purchase_orders', poId, `Status: ${nextStatus}`);
+        return findOneDoc('purchase_orders', { id: poId });
+      });
+      res.json({ purchase: result });
+    } catch (err) {
+      if (err instanceof Error && err.message === 'PO_NOT_FOUND') {
+        res.status(404).json({ error: 'Purchase order not found' });
+        return;
+      }
+      throw err;
+    }
+  }),
+);
+
+router.post(
+  '/purchases/:id/pay',
+  requirePermission('suppliers.manage'),
+  asyncHandler(async (req: AuthRequest, res) => {
+    const poId = Number(req.params['id']);
+    const amount = Number(req.body?.amount ?? 0);
+    if (amount <= 0) {
+      res.status(400).json({ error: 'Payment amount must be greater than zero' });
+      return;
+    }
+    const po = await findOneDoc('purchase_orders', { id: poId });
+    if (!po) {
       res.status(404).json({ error: 'Purchase order not found' });
       return;
     }
-    res.status(500).json({ error: 'Failed to receive purchase items' });
-  }
-});
-
-router.post('/purchases/:id/pay', requirePermission('suppliers.manage'), (req: AuthRequest, res) => {
-  const poId = Number(req.params['id']);
-  const amount = Number(req.body?.amount ?? 0);
-  if (amount <= 0) {
-    res.status(400).json({ error: 'Payment amount must be greater than zero' });
-    return;
-  }
-  const po = db.prepare(`SELECT * FROM purchase_orders WHERE id = ?`).get(poId) as Record<string, unknown> | undefined;
-  if (!po) {
-    res.status(404).json({ error: 'Purchase order not found' });
-    return;
-  }
-  withTransaction(() => {
-    db.prepare(
-      `INSERT INTO supplier_payments (supplier_id, purchase_order_id, amount, payment_method, reference_no, payment_date, notes, recorded_by)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-    ).run(
-      Number(po['supplier_id']),
-      poId,
-      amount,
-      String(req.body?.payment_method ?? 'Bank Transfer'),
-      String(req.body?.reference_no ?? ''),
-      String(req.body?.payment_date ?? new Date().toISOString().slice(0, 10)),
-      String(req.body?.notes ?? ''),
-      req.authUser!.id,
-    );
-    const totalPaidRow = db
-      .prepare(`SELECT COALESCE(SUM(amount), 0) as paid FROM supplier_payments WHERE purchase_order_id = ?`)
-      .get(poId) as { paid: number };
-    const nextStatus =
-      totalPaidRow.paid >= Number(po['total_amount']) && po['status'] === 'Received' ? 'Closed' : String(po['status']);
-    db.prepare(`UPDATE purchase_orders SET paid_amount = ?, status = ?, updated_at = datetime('now') WHERE id = ?`).run(
-      totalPaidRow.paid,
-      nextStatus,
-      poId,
-    );
-    logAudit(req.authUser!.id, req.authUser!.email, 'SUPPLIER_PAYMENT', 'purchase_orders', poId, `Paid ₹${amount}`);
-  });
-  res.json({ success: true });
-});
+    await withStoreTransaction(async () => {
+      const now = nowIso();
+      await insertDoc('supplier_payments', {
+        supplier_id: Number(po['supplier_id']),
+        purchase_order_id: poId,
+        amount,
+        payment_method: String(req.body?.payment_method ?? 'Bank Transfer'),
+        reference_no: String(req.body?.reference_no ?? ''),
+        payment_date: String(req.body?.payment_date ?? todayDate()),
+        notes: String(req.body?.notes ?? ''),
+        recorded_by: req.authUser!.id,
+        created_at: now,
+      });
+      const poPayments = await findDocs('supplier_payments', { purchase_order_id: poId });
+      const paid = poPayments.reduce((s, p) => s + Number(p['amount'] ?? 0), 0);
+      const nextStatus = paid >= Number(po['total_amount']) && po['status'] === 'Received' ? 'Closed' : String(po['status']);
+      await updateOneDoc('purchase_orders', { id: poId }, { paid_amount: paid, status: nextStatus, updated_at: now });
+      await logAudit(req.authUser!.id, req.authUser!.email, 'SUPPLIER_PAYMENT', 'purchase_orders', poId, `Paid ₹${amount}`);
+    });
+    res.json({ success: true });
+  }),
+);
 
 export default router;
