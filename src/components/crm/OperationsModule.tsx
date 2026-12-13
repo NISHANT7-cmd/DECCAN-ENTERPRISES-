@@ -115,13 +115,13 @@ export const OperationsModule: React.FC<OperationsModuleProps> = ({
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-4">
+      <div className="flex flex-wrap items-center justify-between gap-3 sm:gap-4">
         <div>
-          <h1 className="font-heading text-2xl font-bold text-[#102A43]">Operations, Follow-ups & Alerts</h1>
-          <p className="text-sm text-[#64748B]">Coordinate internal tasks, scheduled follow-ups, call/WhatsApp logs, and live alerts.</p>
+          <h1 className="font-heading text-xl font-bold text-[#102A43] sm:text-2xl">Operations, Follow-ups & Alerts</h1>
+          <p className="text-xs sm:text-sm text-[#64748B]">Coordinate internal tasks, scheduled follow-ups, call/WhatsApp logs, and live alerts.</p>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="flex rounded-lg border border-[#E2E8F0] bg-white p-1">
+        <div className="flex w-full flex-wrap items-center justify-between gap-2 sm:w-auto sm:justify-end">
+          <div className="scrollbar-transparent flex max-w-full items-center overflow-x-auto rounded-lg border border-[#E2E8F0] bg-white p-1">
             {([
               ['tasks', `Tasks (${tasks.length})`],
               ['followups', `Follow-ups (${followups.length})`],
@@ -132,7 +132,7 @@ export const OperationsModule: React.FC<OperationsModuleProps> = ({
                 key={key}
                 type="button"
                 onClick={() => setTab(key)}
-                className={`rounded-md px-3 py-1.5 text-xs font-semibold ${
+                className={`min-h-[36px] shrink-0 whitespace-nowrap rounded-md px-3 py-1.5 text-xs font-semibold ${
                   tab === key ? 'bg-[#005EB8] text-white' : 'text-[#64748B]'
                 }`}
               >
@@ -141,17 +141,17 @@ export const OperationsModule: React.FC<OperationsModuleProps> = ({
             ))}
           </div>
           {tab === 'tasks' && (
-            <button type="button" onClick={() => setTaskOpen(true)} className="inline-flex items-center gap-1.5 rounded-lg bg-[#005EB8] px-3.5 py-2 text-xs font-semibold text-white">
+            <button type="button" onClick={() => setTaskOpen(true)} className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg bg-[#005EB8] px-3.5 py-2 text-xs font-semibold text-white">
               <Plus className="h-4 w-4" /> New Task
             </button>
           )}
           {tab === 'communications' && (
-            <button type="button" onClick={() => setCommOpen(true)} className="inline-flex items-center gap-1.5 rounded-lg bg-[#005EB8] px-3.5 py-2 text-xs font-semibold text-white">
+            <button type="button" onClick={() => setCommOpen(true)} className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg bg-[#005EB8] px-3.5 py-2 text-xs font-semibold text-white">
               <Plus className="h-4 w-4" /> Log Interaction
             </button>
           )}
           {tab === 'notifications' && notifications.some((n) => !n.is_read) && (
-            <button type="button" onClick={markAllRead} className="inline-flex items-center gap-1.5 rounded-lg border border-[#E2E8F0] bg-white px-3.5 py-2 text-xs font-semibold text-[#102A43]">
+            <button type="button" onClick={markAllRead} className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-[#E2E8F0] bg-white px-3.5 py-2 text-xs font-semibold text-[#102A43]">
               <Check className="h-4 w-4 text-[#00C853]" /> Mark All Read
             </button>
           )}
@@ -282,7 +282,7 @@ export const OperationsModule: React.FC<OperationsModuleProps> = ({
             <label className="mb-1 block text-xs font-medium">Title *</label>
             <input type="text" required value={taskForm.title} onChange={(e) => setTaskForm((p) => ({ ...p, title: e.target.value }))} className="w-full rounded-lg border border-[#E2E8F0] px-3 py-2 text-sm" />
           </div>
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div>
               <label className="mb-1 block text-xs font-medium">Priority</label>
               <select value={taskForm.priority} onChange={(e) => setTaskForm((p) => ({ ...p, priority: e.target.value }))} className="w-full rounded-lg border border-[#E2E8F0] px-3 py-2 text-sm">
@@ -307,7 +307,7 @@ export const OperationsModule: React.FC<OperationsModuleProps> = ({
 
       <Modal open={commOpen} onClose={() => setCommOpen(false)} title="Log Customer / Lead Interaction" maxWidth="max-w-md">
         <form onSubmit={handleCreateComm} className="space-y-4">
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div>
               <label className="mb-1 block text-xs font-medium">Channel</label>
               <select value={commForm.channel} onChange={(e) => setCommForm((p) => ({ ...p, channel: e.target.value }))} className="w-full rounded-lg border border-[#E2E8F0] px-3 py-2 text-sm">
@@ -325,7 +325,7 @@ export const OperationsModule: React.FC<OperationsModuleProps> = ({
               </select>
             </div>
           </div>
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div>
               <label className="mb-1 block text-xs font-medium">Customer</label>
               <select value={commForm.customer_id} onChange={(e) => setCommForm((p) => ({ ...p, customer_id: e.target.value }))} className="w-full rounded-lg border border-[#E2E8F0] px-3 py-2 text-sm">

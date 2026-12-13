@@ -218,15 +218,15 @@ export const CustomersModule: React.FC<CustomersModuleProps> = ({ onNotify, onCr
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-4">
+      <div className="flex flex-wrap items-center justify-between gap-3 sm:gap-4">
         <div>
-          <h1 className="font-heading text-2xl font-bold text-[#102A43]">Customer Management</h1>
-          <p className="text-sm text-[#64748B]">
+          <h1 className="font-heading text-xl font-bold text-[#102A43] sm:text-2xl">Customer Management</h1>
+          <p className="text-xs sm:text-sm text-[#64748B]">
             Hospitals, clinics, doctors, medical stores, and distributors with full order & payment ledgers.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-[#E2E8F0] bg-white px-3 py-2 text-xs font-medium text-[#102A43] hover:bg-[#F8FBFD]">
+          <label className="inline-flex min-h-[38px] cursor-pointer items-center gap-1.5 rounded-lg border border-[#E2E8F0] bg-white px-3 py-2 text-xs font-medium text-[#102A43] hover:bg-[#F8FBFD]">
             <Upload className="h-3.5 w-3.5" />
             Import CSV
             <input type="file" accept=".csv" onChange={handleImportCSV} className="hidden" />
@@ -234,7 +234,7 @@ export const CustomersModule: React.FC<CustomersModuleProps> = ({ onNotify, onCr
           <button
             type="button"
             onClick={handleExportCSV}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-[#E2E8F0] bg-white px-3 py-2 text-xs font-medium text-[#102A43] hover:bg-[#F8FBFD]"
+            className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-[#E2E8F0] bg-white px-3 py-2 text-xs font-medium text-[#102A43] hover:bg-[#F8FBFD]"
           >
             <Download className="h-3.5 w-3.5" />
             Export CSV
@@ -242,7 +242,7 @@ export const CustomersModule: React.FC<CustomersModuleProps> = ({ onNotify, onCr
           <button
             type="button"
             onClick={openAdd}
-            className="inline-flex items-center gap-2 rounded-lg bg-[#005EB8] px-4 py-2 text-sm font-semibold text-white hover:bg-[#004c96]"
+            className="inline-flex min-h-[40px] items-center gap-2 rounded-lg bg-[#005EB8] px-4 py-2 text-sm font-semibold text-white hover:bg-[#004c96]"
           >
             <Plus className="h-4 w-4" />
             Add Customer
@@ -250,8 +250,8 @@ export const CustomersModule: React.FC<CustomersModuleProps> = ({ onNotify, onCr
         </div>
       </div>
 
-      <div className="flex flex-wrap items-center gap-3 rounded-xl border border-[#E2E8F0] bg-white p-4">
-        <div className="relative flex-1 min-w-[220px]">
+      <div className="flex flex-col gap-2.5 rounded-xl border border-[#E2E8F0] bg-white p-3.5 sm:flex-row sm:flex-wrap sm:items-center sm:gap-3 sm:p-4">
+        <div className="relative flex-1 min-w-0 sm:min-w-[220px]">
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#94A3B8]" />
           <input
             type="search"
@@ -261,25 +261,27 @@ export const CustomersModule: React.FC<CustomersModuleProps> = ({ onNotify, onCr
             className="w-full rounded-lg border border-[#E2E8F0] py-2 pl-9 pr-3 text-sm focus:border-[#005EB8] focus:outline-none"
           />
         </div>
-        <select
-          value={typeFilter}
-          onChange={(e) => setTypeFilter(e.target.value)}
-          className="rounded-lg border border-[#E2E8F0] bg-white px-3 py-2 text-sm"
-        >
-          <option value="">All Customer Types</option>
-          {CUSTOMER_TYPES.map((t) => (
-            <option key={t} value={t}>{t}</option>
-          ))}
-        </select>
-        <button
-          type="button"
-          onClick={() => setShowArchived((v) => !v)}
-          className={`rounded-lg border px-3 py-2 text-xs font-medium ${
-            showArchived ? 'border-[#005EB8] bg-sky-50 text-[#005EB8]' : 'border-[#E2E8F0] bg-white text-[#64748B]'
-          }`}
-        >
-          {showArchived ? 'Viewing Archived' : 'Show Archived'}
-        </button>
+        <div className="flex flex-wrap items-center gap-2.5">
+          <select
+            value={typeFilter}
+            onChange={(e) => setTypeFilter(e.target.value)}
+            className="flex-1 rounded-lg border border-[#E2E8F0] bg-white px-3 py-2 text-sm sm:flex-none"
+          >
+            <option value="">All Customer Types</option>
+            {CUSTOMER_TYPES.map((t) => (
+              <option key={t} value={t}>{t}</option>
+            ))}
+          </select>
+          <button
+            type="button"
+            onClick={() => setShowArchived((v) => !v)}
+            className={`min-h-[38px] rounded-lg border px-3 py-2 text-xs font-medium whitespace-nowrap ${
+              showArchived ? 'border-[#005EB8] bg-sky-50 text-[#005EB8]' : 'border-[#E2E8F0] bg-white text-[#64748B]'
+            }`}
+          >
+            {showArchived ? 'Viewing Archived' : 'Show Archived'}
+          </button>
+        </div>
       </div>
 
       {loading ? (
@@ -303,7 +305,67 @@ export const CustomersModule: React.FC<CustomersModuleProps> = ({ onNotify, onCr
         />
       ) : (
         <div className="overflow-hidden rounded-xl border border-[#E2E8F0] bg-white">
-          <div className="overflow-x-auto">
+          {/* Mobile Cards */}
+          <div className="divide-y divide-[#E2E8F0] md:hidden">
+            {customers.map((c) => (
+              <div key={c.id} className="space-y-2.5 p-4">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <span className="font-mono text-[11px] font-semibold text-[#005EB8]">{c.customer_code}</span>
+                    <button
+                      type="button"
+                      onClick={() => openProfile(c.id)}
+                      className="mt-0.5 block text-left font-heading text-base font-semibold text-[#102A43]"
+                    >
+                      {c.name}
+                    </button>
+                    <p className="text-xs text-[#64748B]">
+                      {c.organization_name || c.customer_type}
+                      {c.city ? ` · ${c.city}` : ''}
+                    </p>
+                  </div>
+                  <div className="text-right shrink-0">
+                    <p className="text-[11px] text-[#64748B]">Balance</p>
+                    <p className="font-mono text-sm font-bold text-[#102A43] tabular-nums">
+                      {formatINR(c.outstanding_balance ?? 0)}
+                    </p>
+                  </div>
+                </div>
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#64748B]">
+                  <span>{c.phone}{c.email ? ` · ${c.email}` : ''}</span>
+                  <span className="font-mono tabular-nums">{c.order_count ?? 0} orders</span>
+                </div>
+                <div className="flex items-center gap-2 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => openProfile(c.id)}
+                    className="min-h-[38px] flex-1 rounded-lg border border-[#E2E8F0] bg-[#F8FBFD] px-3 py-1.5 text-xs font-semibold text-[#102A43]"
+                  >
+                    View 360° Profile
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => openEdit(c)}
+                    aria-label="Edit customer"
+                    className="flex h-[38px] w-[38px] items-center justify-center rounded-lg border border-[#E2E8F0] text-[#64748B]"
+                  >
+                    <Edit3 className="h-4 w-4" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setArchiveTarget(c)}
+                    aria-label={showArchived ? 'Restore customer' : 'Archive customer'}
+                    className="flex h-[38px] w-[38px] items-center justify-center rounded-lg border border-[#E2E8F0] text-[#64748B]"
+                  >
+                    {showArchived ? <RotateCcw className="h-4 w-4" /> : <Archive className="h-4 w-4" />}
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+
+          {/* Tablet & Desktop Table */}
+          <div className="hidden overflow-x-auto md:block">
             <table className="w-full text-left text-sm">
               <thead className="border-b border-[#E2E8F0] bg-[#F8FBFD] text-xs font-semibold text-[#64748B]">
                 <tr>
@@ -504,14 +566,14 @@ export const CustomersModule: React.FC<CustomersModuleProps> = ({ onNotify, onCr
               className="w-full rounded-lg border border-[#E2E8F0] px-3 py-2 text-sm"
             />
           </div>
-          <div className="flex justify-end gap-2">
-            <button type="button" onClick={() => setFormOpen(false)} className="rounded-lg border border-[#E2E8F0] px-4 py-2 text-sm">
+          <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+            <button type="button" onClick={() => setFormOpen(false)} className="min-h-[42px] rounded-lg border border-[#E2E8F0] px-4 py-2 text-sm sm:min-h-0">
               Cancel
             </button>
             <button
               type="submit"
               disabled={saving}
-              className="rounded-lg bg-[#005EB8] px-5 py-2 text-sm font-semibold text-white disabled:opacity-50"
+              className="min-h-[42px] rounded-lg bg-[#005EB8] px-5 py-2 text-sm font-semibold text-white disabled:opacity-50 sm:min-h-0"
             >
               {saving ? 'Saving...' : 'Save Customer'}
             </button>
@@ -561,7 +623,7 @@ export const CustomersModule: React.FC<CustomersModuleProps> = ({ onNotify, onCr
                       setProfileData(null);
                       onCreateQuotationForCustomer(cid);
                     }}
-                    className="mt-2 rounded-lg bg-[#005EB8] px-3 py-1.5 text-xs font-semibold text-white"
+                    className="mt-2 min-h-[38px] rounded-lg bg-[#005EB8] px-3 py-1.5 text-xs font-semibold text-white"
                   >
                     New Quotation
                   </button>
@@ -579,7 +641,7 @@ export const CustomersModule: React.FC<CustomersModuleProps> = ({ onNotify, onCr
                     <p className="text-[#94A3B8]">No orders yet.</p>
                   ) : (
                     profileData.orders.map((o) => (
-                      <div key={String(o['id'])} className="flex items-center justify-between border-b border-[#E2E8F0] pb-2">
+                      <div key={String(o['id'])} className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E2E8F0] pb-2">
                         <div>
                           <span className="font-mono font-semibold text-[#005EB8]">{String(o['order_number'])}</span>
                           <span className="ml-2 text-[#64748B]">{formatDate(String(o['order_date']))}</span>
@@ -603,7 +665,7 @@ export const CustomersModule: React.FC<CustomersModuleProps> = ({ onNotify, onCr
                     <p className="text-[#94A3B8]">No invoices issued yet.</p>
                   ) : (
                     profileData.invoices.map((inv) => (
-                      <div key={String(inv['id'])} className="flex items-center justify-between border-b border-[#E2E8F0] pb-2">
+                      <div key={String(inv['id'])} className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E2E8F0] pb-2">
                         <div>
                           <span className="font-mono font-semibold text-[#102A43]">{String(inv['invoice_number'])}</span>
                           <span className="ml-2 text-[#64748B]">Due: {formatINR(Number(inv['outstanding_amount']))}</span>
@@ -624,7 +686,7 @@ export const CustomersModule: React.FC<CustomersModuleProps> = ({ onNotify, onCr
                     <p className="text-[#94A3B8]">No quotations yet.</p>
                   ) : (
                     profileData.quotations.map((q) => (
-                      <div key={String(q['id'])} className="flex items-center justify-between border-b border-[#E2E8F0] pb-2">
+                      <div key={String(q['id'])} className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E2E8F0] pb-2">
                         <span className="font-mono font-semibold">{String(q['quotation_number'])}</span>
                         <div className="flex items-center gap-2">
                           <span className="font-mono">{formatINR(Number(q['grand_total']))}</span>

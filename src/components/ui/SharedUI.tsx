@@ -12,27 +12,31 @@ export const Modal: React.FC<{
   if (!open) return null;
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-[#102A43]/55 p-4 backdrop-blur-[2px]"
+      className="fixed inset-0 z-50 flex items-end justify-center bg-[#102A43]/55 p-0 backdrop-blur-[2px] sm:items-center sm:p-4"
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className={`w-full ${maxWidth} max-h-[92vh] flex flex-col rounded-xl border border-[#E2E8F0] bg-white shadow-xl`}>
-        <div className="flex items-start justify-between gap-4 border-b border-[#E2E8F0] px-6 py-4">
-          <div>
-            <h3 className="font-heading text-lg font-semibold text-[#102A43]">{title}</h3>
-            {subtitle && <p className="mt-0.5 text-xs text-[#64748B]">{subtitle}</p>}
+      <div
+        className={`w-full ${maxWidth} max-h-[92dvh] sm:max-h-[90vh] flex flex-col rounded-t-2xl sm:rounded-xl border border-[#E2E8F0] bg-white shadow-xl`}
+      >
+        <div className="flex items-start justify-between gap-3 border-b border-[#E2E8F0] px-4 py-3.5 sm:px-6 sm:py-4">
+          <div className="min-w-0">
+            <h3 className="font-heading text-base font-semibold text-[#102A43] sm:text-lg break-words">{title}</h3>
+            {subtitle && <p className="mt-0.5 text-xs text-[#64748B] break-words">{subtitle}</p>}
           </div>
           <button
             type="button"
             onClick={onClose}
             aria-label="Close modal"
-            className="rounded-lg p-1.5 text-[#64748B] transition-colors hover:bg-[#F8FBFD] hover:text-[#102A43]"
+            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-[#64748B] transition-colors hover:bg-[#F8FBFD] hover:text-[#102A43]"
           >
             <X className="h-5 w-5" />
           </button>
         </div>
-        <div className="overflow-y-auto px-6 py-5">{children}</div>
+        <div className="overflow-y-auto px-4 py-4 pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:px-6 sm:py-5">
+          {children}
+        </div>
       </div>
     </div>
   );
@@ -52,11 +56,11 @@ export const ConfirmDialog: React.FC<{
   return (
     <Modal open={open} onClose={onClose} title={title} maxWidth="max-w-md">
       <p className="text-sm leading-relaxed text-[#64748B]">{message}</p>
-      <div className="mt-6 flex items-center justify-end gap-3">
+      <div className="mt-6 flex flex-col-reverse gap-2.5 sm:flex-row sm:items-center sm:justify-end sm:gap-3">
         <button
           type="button"
           onClick={onClose}
-          className="rounded-lg border border-[#E2E8F0] bg-white px-4 py-2 text-sm font-medium text-[#102A43] hover:bg-[#F8FBFD]"
+          className="min-h-[44px] w-full rounded-lg border border-[#E2E8F0] bg-white px-4 py-2 text-sm font-medium text-[#102A43] hover:bg-[#F8FBFD] sm:min-h-0 sm:w-auto"
         >
           Cancel
         </button>
@@ -64,7 +68,7 @@ export const ConfirmDialog: React.FC<{
           type="button"
           disabled={loading}
           onClick={onConfirm}
-          className={`inline-flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-medium text-white disabled:opacity-50 ${
+          className={`inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-medium text-white disabled:opacity-50 sm:min-h-0 sm:w-auto ${
             danger ? 'bg-[#EF4444] hover:bg-red-600' : 'bg-[#005EB8] hover:bg-[#004c96]'
           }`}
         >

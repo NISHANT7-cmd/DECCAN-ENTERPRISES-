@@ -196,14 +196,14 @@ export const AuthGate: React.FC<AuthGateProps> = ({
   };
 
   return (
-    <div className="min-h-screen flex flex-col items-center justify-center bg-[#F8FBFD] px-4 py-10">
-      <div className="w-full max-w-md rounded-2xl border border-[#E2E8F0] bg-white p-8 shadow-sm">
-        <div className="flex items-center justify-between">
+    <div className="min-h-screen flex flex-col items-center justify-center bg-[#F8FBFD] px-3 py-6 sm:px-4 sm:py-10">
+      <div className="w-full max-w-md rounded-2xl border border-[#E2E8F0] bg-white p-5 shadow-sm sm:p-8">
+        <div className="flex items-center justify-between gap-3">
           <DeccanLogo variant="color" compact />
           <button
             type="button"
             onClick={onBackToSite}
-            className="inline-flex items-center gap-1.5 text-xs font-medium text-[#64748B] hover:text-[#005EB8]"
+            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg px-2.5 text-xs font-medium text-[#64748B] hover:bg-[#F8FBFD] hover:text-[#005EB8]"
           >
             <ArrowLeft className="h-3.5 w-3.5" />
             Website
@@ -241,7 +241,7 @@ export const AuthGate: React.FC<AuthGateProps> = ({
             <button
               type="submit"
               disabled={submitting}
-              className="w-full rounded-lg bg-[#005EB8] py-2.5 text-sm font-semibold text-white hover:bg-[#004c96] disabled:opacity-50"
+              className="min-h-[44px] w-full rounded-lg bg-[#005EB8] py-2.5 text-sm font-semibold text-white hover:bg-[#004c96] disabled:opacity-50"
             >
               {submitting ? 'Verifying Pass...' : 'Unlock CRM Portal'}
             </button>
@@ -307,7 +307,7 @@ export const AuthGate: React.FC<AuthGateProps> = ({
             <button
               type="submit"
               disabled={submitting}
-              className="w-full rounded-lg bg-[#005EB8] py-2.5 text-sm font-semibold text-white hover:bg-[#004c96] disabled:opacity-50"
+              className="min-h-[44px] w-full rounded-lg bg-[#005EB8] py-2.5 text-sm font-semibold text-white hover:bg-[#004c96] disabled:opacity-50"
             >
               {submitting ? 'Creating Owner Account...' : 'Claim Owner CRM Access'}
             </button>
@@ -357,7 +357,7 @@ export const AuthGate: React.FC<AuthGateProps> = ({
             <button
               type="submit"
               disabled={submitting}
-              className="w-full rounded-lg bg-[#005EB8] py-2.5 text-sm font-semibold text-white hover:bg-[#004c96] disabled:opacity-50"
+              className="min-h-[44px] w-full rounded-lg bg-[#005EB8] py-2.5 text-sm font-semibold text-white hover:bg-[#004c96] disabled:opacity-50"
             >
               {submitting ? 'Resetting...' : 'Reset Password'}
             </button>
@@ -383,14 +383,14 @@ export const AuthGate: React.FC<AuthGateProps> = ({
             </p>
 
             {passcodeConfigured && (
-              <div className="grid grid-cols-2 rounded-lg border border-[#E2E8F0] bg-[#F8FBFD] p-1">
+              <div className="grid grid-cols-2 gap-1 rounded-lg border border-[#E2E8F0] bg-[#F8FBFD] p-1">
                 <button
                   type="button"
                   onClick={() => {
                     setError(null);
                     setMode('login');
                   }}
-                  className={`rounded-md py-1.5 text-xs font-semibold transition-colors ${
+                  className={`min-h-[40px] rounded-md px-2 py-1.5 text-xs font-semibold transition-colors ${
                     mode === 'login' ? 'bg-white text-[#005EB8] shadow-xs' : 'text-[#64748B]'
                   }`}
                 >
@@ -402,7 +402,7 @@ export const AuthGate: React.FC<AuthGateProps> = ({
                     setError(null);
                     setMode('pass_login');
                   }}
-                  className={`rounded-md py-1.5 text-xs font-semibold transition-colors ${
+                  className={`min-h-[40px] rounded-md px-2 py-1.5 text-xs font-semibold transition-colors ${
                     mode === 'pass_login' ? 'bg-white text-[#005EB8] shadow-xs' : 'text-[#64748B]'
                   }`}
                 >
@@ -434,7 +434,7 @@ export const AuthGate: React.FC<AuthGateProps> = ({
                 <button
                   type="submit"
                   disabled={submitting}
-                  className="w-full rounded-lg bg-[#005EB8] py-2.5 text-sm font-semibold text-white hover:bg-[#004c96] disabled:opacity-50"
+                  className="min-h-[44px] w-full rounded-lg bg-[#005EB8] py-2.5 text-sm font-semibold text-white hover:bg-[#004c96] disabled:opacity-50"
                 >
                   {submitting ? 'Authenticating...' : 'Enter CRM via Pass'}
                 </button>
@@ -478,7 +478,7 @@ export const AuthGate: React.FC<AuthGateProps> = ({
                 <button
                   type="submit"
                   disabled={submitting}
-                  className="w-full rounded-lg bg-[#005EB8] py-2.5 text-sm font-semibold text-white hover:bg-[#004c96] disabled:opacity-50"
+                  className="min-h-[44px] w-full rounded-lg bg-[#005EB8] py-2.5 text-sm font-semibold text-white hover:bg-[#004c96] disabled:opacity-50"
                 >
                   {submitting ? 'Signing In...' : 'Sign In to CRM'}
                 </button>

@@ -232,19 +232,19 @@ export const QuotationsOrdersModule: React.FC<QuotationsOrdersProps> = ({
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-4">
+      <div className="flex flex-wrap items-center justify-between gap-3 sm:gap-4">
         <div>
-          <h1 className="font-heading text-2xl font-bold text-[#102A43]">Quotations & Sales Orders</h1>
-          <p className="text-sm text-[#64748B]">
+          <h1 className="font-heading text-xl font-bold text-[#102A43] sm:text-2xl">Quotations & Sales Orders</h1>
+          <p className="text-xs sm:text-sm text-[#64748B]">
             Prepare GST-calculated wholesale quotations, export branded PDFs, convert to orders, and manage dispatch stock.
           </p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex w-full flex-wrap items-center justify-between gap-2 sm:w-auto sm:justify-end">
           <div className="flex rounded-lg border border-[#E2E8F0] bg-white p-1">
             <button
               type="button"
               onClick={() => setTab('quotations')}
-              className={`rounded-md px-3 py-1.5 text-xs font-semibold ${
+              className={`min-h-[36px] rounded-md px-3 py-1.5 text-xs font-semibold whitespace-nowrap ${
                 tab === 'quotations' ? 'bg-[#005EB8] text-white' : 'text-[#64748B]'
               }`}
             >
@@ -253,7 +253,7 @@ export const QuotationsOrdersModule: React.FC<QuotationsOrdersProps> = ({
             <button
               type="button"
               onClick={() => setTab('orders')}
-              className={`rounded-md px-3 py-1.5 text-xs font-semibold ${
+              className={`min-h-[36px] rounded-md px-3 py-1.5 text-xs font-semibold whitespace-nowrap ${
                 tab === 'orders' ? 'bg-[#005EB8] text-white' : 'text-[#64748B]'
               }`}
             >
@@ -336,7 +336,73 @@ export const QuotationsOrdersModule: React.FC<QuotationsOrdersProps> = ({
           />
         ) : (
           <div className="overflow-hidden rounded-xl border border-[#E2E8F0] bg-white">
-            <div className="overflow-x-auto">
+            {/* Mobile Quotation Cards */}
+            <div className="divide-y divide-[#E2E8F0] md:hidden">
+              {quotations.map((q) => (
+                <div key={String(q['id'])} className="space-y-2.5 p-4">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <span className="font-mono text-xs font-semibold text-[#005EB8]">{String(q['quotation_number'])}</span>
+                      <p className="font-heading text-base font-semibold text-[#102A43]">{String(q['customer_name'])}</p>
+                      <p className="text-xs text-[#64748B]">{String(q['organization_name'] || q['customer_phone'])}</p>
+                    </div>
+                    <div className="text-right shrink-0">
+                      <span className="block text-[10px] text-[#64748B]">Grand Total</span>
+                      <span className="font-mono text-sm font-bold text-[#102A43] tabular-nums">
+                        {formatINR(Number(q['grand_total']))}
+                      </span>
+                    </div>
+                  </div>
+                  <div className="flex items-center justify-between gap-2 text-xs text-[#64748B]">
+                    <span>Valid Until: <span className="font-mono">{formatDate(String(q['valid_until']))}</span></span>
+                    <StatusLabel status={String(q['status'])} />
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2 pt-1">
+                    <select
+                      value={String(q['status'])}
+                      disabled={q['status'] === 'Converted to Order'}
+                      onChange={(e) => handleQtStatus(Number(q['id']), e.target.value)}
+                      className="min-h-[38px] flex-1 rounded-lg border border-[#E2E8F0] bg-[#F8FBFD] px-2.5 py-1.5 text-xs font-medium"
+                    >
+                      {['Draft', 'Sent', 'Viewed', 'Accepted', 'Rejected', 'Expired', 'Converted to Order'].map((st) => (
+                        <option key={st} value={st}>{st}</option>
+                      ))}
+                    </select>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        generateQuotationPdf(q, (q['items'] as Array<Record<string, unknown>>) ?? [], businessProfile)
+                      }
+                      className="inline-flex min-h-[38px] items-center gap-1 rounded-lg border border-[#E2E8F0] px-3 py-1.5 text-xs font-medium"
+                    >
+                      <FileDown className="h-3.5 w-3.5 text-[#005EB8]" /> PDF
+                    </button>
+                    <a
+                      href={`https://wa.me/${String(q['customer_phone'] ?? '').replace(/\D/g, '')}?text=${encodeURIComponent(
+                        `Hello ${String(q['customer_name'])}, please find Quotation ${String(q['quotation_number'])} from DECCAN ENTERPRISES for Total ${formatINR(Number(q['grand_total']))}.`,
+                      )}`}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex h-[38px] w-[38px] items-center justify-center rounded-lg border border-emerald-200 bg-emerald-50 text-emerald-800"
+                    >
+                      <MessageCircle className="h-4 w-4" />
+                    </a>
+                    {q['status'] !== 'Converted to Order' && (
+                      <button
+                        type="button"
+                        onClick={() => handleConvertToOrder(Number(q['id']))}
+                        className="inline-flex min-h-[38px] w-full items-center justify-center gap-1.5 rounded-lg bg-[#005EB8] px-3 py-1.5 text-xs font-semibold text-white"
+                      >
+                        <ArrowRightCircle className="h-3.5 w-3.5" /> Convert to Order
+                      </button>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            {/* Tablet & Desktop Table */}
+            <div className="hidden overflow-x-auto md:block">
               <table className="w-full text-left text-sm">
                 <thead className="border-b border-[#E2E8F0] bg-[#F8FBFD] text-xs font-semibold text-[#64748B]">
                   <tr>
@@ -420,7 +486,56 @@ export const QuotationsOrdersModule: React.FC<QuotationsOrdersProps> = ({
         />
       ) : (
         <div className="overflow-hidden rounded-xl border border-[#E2E8F0] bg-white">
-          <div className="overflow-x-auto">
+          {/* Mobile Sales Order Cards */}
+          <div className="divide-y divide-[#E2E8F0] md:hidden">
+            {orders.map((o) => {
+              const inv = o['invoice'] as Record<string, unknown> | null;
+              return (
+                <div key={String(o['id'])} className="space-y-2.5 p-4">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <span className="font-mono text-xs font-semibold text-[#005EB8]">{String(o['order_number'])}</span>
+                      <p className="font-heading text-base font-semibold text-[#102A43]">{String(o['customer_name'])}</p>
+                      <p className="text-xs text-[#64748B]">{String(o['organization_name'] || o['customer_phone'])}</p>
+                    </div>
+                    <div className="text-right shrink-0">
+                      <span className="font-mono text-sm font-bold text-[#102A43] tabular-nums">
+                        {formatINR(Number(o['total_amount']))}
+                      </span>
+                      <p className="mt-0.5 text-[11px] font-mono text-[#64748B]">{formatDate(String(o['order_date']))}</p>
+                    </div>
+                  </div>
+                  <div className="flex items-center justify-between gap-2">
+                    <StatusLabel status={String(o['payment_status'])} />
+                    {inv && <span className="font-mono text-xs font-semibold text-[#00C853]">{String(inv['invoice_number'])}</span>}
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2 pt-1">
+                    <select
+                      value={String(o['status'])}
+                      onChange={(e) => handleOrderStatus(Number(o['id']), e.target.value)}
+                      className="min-h-[38px] flex-1 rounded-lg border border-[#E2E8F0] bg-[#F8FBFD] px-2.5 py-1.5 text-xs font-medium"
+                    >
+                      {ORDER_STATUSES.map((st) => (
+                        <option key={st} value={st}>{st}</option>
+                      ))}
+                    </select>
+                    {!inv && o['status'] !== 'Cancelled' && (
+                      <button
+                        type="button"
+                        onClick={() => handleGenerateInvoice(Number(o['id']))}
+                        className="min-h-[38px] rounded-lg bg-[#005EB8] px-3 py-1.5 text-xs font-semibold text-white"
+                      >
+                        Generate Invoice
+                      </button>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+
+          {/* Tablet & Desktop Table */}
+          <div className="hidden overflow-x-auto md:block">
             <table className="w-full text-left text-sm">
               <thead className="border-b border-[#E2E8F0] bg-[#F8FBFD] text-xs font-semibold text-[#64748B]">
                 <tr>
@@ -545,97 +660,113 @@ export const QuotationsOrdersModule: React.FC<QuotationsOrdersProps> = ({
               </button>
             </div>
             {qtForm.items.map((it, idx) => (
-              <div key={idx} className="grid grid-cols-12 items-center gap-2 rounded-lg border border-[#E2E8F0] bg-[#F8FBFD] p-2">
-                <select
-                  value={it.product_id}
-                  onChange={(e) => {
-                    const pr = products.find((x) => String(x.id) === e.target.value);
-                    setQtForm((p) => ({
-                      ...p,
-                      items: p.items.map((row, i) =>
-                        i === idx
-                          ? {
-                              ...row,
-                              product_id: e.target.value,
-                              product_name: pr?.name ?? row.product_name,
-                              sku: pr?.sku ?? '',
-                              hsn_code: pr?.hsn_code ?? '',
-                              unit_price: pr ? pr.wholesale_price || pr.selling_price : row.unit_price,
-                              gst_rate: pr?.gst_rate ?? row.gst_rate,
-                            }
-                          : row,
-                      ),
-                    }));
-                  }}
-                  className="col-span-4 rounded border border-[#E2E8F0] bg-white px-2 py-1.5 text-xs"
-                >
-                  <option value="">Custom Item</option>
-                  {products.map((pr) => (
-                    <option key={pr.id} value={String(pr.id)}>{pr.name}</option>
-                  ))}
-                </select>
-                <input
-                  type="number"
-                  min={1}
-                  placeholder="Qty"
-                  value={it.quantity}
-                  onChange={(e) =>
-                    setQtForm((p) => ({
-                      ...p,
-                      items: p.items.map((r, i) => (i === idx ? { ...r, quantity: Number(e.target.value) } : r)),
-                    }))
-                  }
-                  className="col-span-2 rounded border border-[#E2E8F0] bg-white px-2 py-1.5 text-xs font-mono"
-                />
-                <input
-                  type="number"
-                  step="0.01"
-                  min={0}
-                  placeholder="Rate ₹"
-                  value={it.unit_price}
-                  onChange={(e) =>
-                    setQtForm((p) => ({
-                      ...p,
-                      items: p.items.map((r, i) => (i === idx ? { ...r, unit_price: Number(e.target.value) } : r)),
-                    }))
-                  }
-                  className="col-span-2 rounded border border-[#E2E8F0] bg-white px-2 py-1.5 text-xs font-mono"
-                />
-                <input
-                  type="number"
-                  min={0}
-                  max={100}
-                  placeholder="Disc%"
-                  value={it.discount_percent}
-                  onChange={(e) =>
-                    setQtForm((p) => ({
-                      ...p,
-                      items: p.items.map((r, i) => (i === idx ? { ...r, discount_percent: Number(e.target.value) } : r)),
-                    }))
-                  }
-                  className="col-span-1 rounded border border-[#E2E8F0] bg-white px-1.5 py-1.5 text-xs font-mono"
-                />
-                <input
-                  type="number"
-                  min={0}
-                  max={28}
-                  placeholder="GST%"
-                  value={it.gst_rate}
-                  onChange={(e) =>
-                    setQtForm((p) => ({
-                      ...p,
-                      items: p.items.map((r, i) => (i === idx ? { ...r, gst_rate: Number(e.target.value) } : r)),
-                    }))
-                  }
-                  className="col-span-2 rounded border border-[#E2E8F0] bg-white px-2 py-1.5 text-xs font-mono"
-                />
+              <div key={idx} className="grid grid-cols-2 items-end gap-2 rounded-lg border border-[#E2E8F0] bg-[#F8FBFD] p-2.5 sm:grid-cols-12 sm:items-center sm:p-2">
+                <div className="col-span-2 sm:col-span-4">
+                  <label className="mb-1 block text-[10px] font-medium text-[#64748B] sm:hidden">Product</label>
+                  <select
+                    value={it.product_id}
+                    onChange={(e) => {
+                      const pr = products.find((x) => String(x.id) === e.target.value);
+                      setQtForm((p) => ({
+                        ...p,
+                        items: p.items.map((row, i) =>
+                          i === idx
+                            ? {
+                                ...row,
+                                product_id: e.target.value,
+                                product_name: pr?.name ?? row.product_name,
+                                sku: pr?.sku ?? '',
+                                hsn_code: pr?.hsn_code ?? '',
+                                unit_price: pr ? pr.wholesale_price || pr.selling_price : row.unit_price,
+                                gst_rate: pr?.gst_rate ?? row.gst_rate,
+                              }
+                            : row,
+                        ),
+                      }));
+                    }}
+                    className="w-full rounded border border-[#E2E8F0] bg-white px-2 py-1.5 text-xs"
+                  >
+                    <option value="">Custom Item</option>
+                    {products.map((pr) => (
+                      <option key={pr.id} value={String(pr.id)}>{pr.name}</option>
+                    ))}
+                  </select>
+                </div>
+                <div className="col-span-1 sm:col-span-2">
+                  <label className="mb-1 block text-[10px] font-medium text-[#64748B] sm:hidden">Qty</label>
+                  <input
+                    type="number"
+                    min={1}
+                    placeholder="Qty"
+                    value={it.quantity}
+                    onChange={(e) =>
+                      setQtForm((p) => ({
+                        ...p,
+                        items: p.items.map((r, i) => (i === idx ? { ...r, quantity: Number(e.target.value) } : r)),
+                      }))
+                    }
+                    className="w-full rounded border border-[#E2E8F0] bg-white px-2 py-1.5 text-xs font-mono"
+                  />
+                </div>
+                <div className="col-span-1 sm:col-span-2">
+                  <label className="mb-1 block text-[10px] font-medium text-[#64748B] sm:hidden">Rate ₹</label>
+                  <input
+                    type="number"
+                    step="0.01"
+                    min={0}
+                    placeholder="Rate ₹"
+                    value={it.unit_price}
+                    onChange={(e) =>
+                      setQtForm((p) => ({
+                        ...p,
+                        items: p.items.map((r, i) => (i === idx ? { ...r, unit_price: Number(e.target.value) } : r)),
+                      }))
+                    }
+                    className="w-full rounded border border-[#E2E8F0] bg-white px-2 py-1.5 text-xs font-mono"
+                  />
+                </div>
+                <div className="col-span-1 sm:col-span-1">
+                  <label className="mb-1 block text-[10px] font-medium text-[#64748B] sm:hidden">Disc%</label>
+                  <input
+                    type="number"
+                    min={0}
+                    max={100}
+                    placeholder="Disc%"
+                    value={it.discount_percent}
+                    onChange={(e) =>
+                      setQtForm((p) => ({
+                        ...p,
+                        items: p.items.map((r, i) => (i === idx ? { ...r, discount_percent: Number(e.target.value) } : r)),
+                      }))
+                    }
+                    className="w-full rounded border border-[#E2E8F0] bg-white px-1.5 py-1.5 text-xs font-mono"
+                  />
+                </div>
+                <div className="col-span-1 sm:col-span-2">
+                  <label className="mb-1 block text-[10px] font-medium text-[#64748B] sm:hidden">GST%</label>
+                  <input
+                    type="number"
+                    min={0}
+                    max={28}
+                    placeholder="GST%"
+                    value={it.gst_rate}
+                    onChange={(e) =>
+                      setQtForm((p) => ({
+                        ...p,
+                        items: p.items.map((r, i) => (i === idx ? { ...r, gst_rate: Number(e.target.value) } : r)),
+                      }))
+                    }
+                    className="w-full rounded border border-[#E2E8F0] bg-white px-2 py-1.5 text-xs font-mono"
+                  />
+                </div>
                 <button
                   type="button"
                   disabled={qtForm.items.length === 1}
                   onClick={() => setQtForm((p) => ({ ...p, items: p.items.filter((_, i) => i !== idx) }))}
-                  className="col-span-1 flex justify-center text-[#94A3B8] hover:text-[#EF4444] disabled:opacity-30"
+                  className="col-span-2 flex min-h-[34px] items-center justify-center gap-1 rounded border border-[#E2E8F0] bg-white text-xs text-[#94A3B8] hover:text-[#EF4444] disabled:opacity-30 sm:col-span-1 sm:min-h-0 sm:border-none sm:bg-transparent"
                 >
                   <Trash2 className="h-4 w-4" />
+                  <span className="sm:hidden">Remove line</span>
                 </button>
               </div>
             ))}
@@ -734,72 +865,84 @@ export const QuotationsOrdersModule: React.FC<QuotationsOrdersProps> = ({
               </button>
             </div>
             {ordForm.items.map((it, idx) => (
-              <div key={idx} className="grid grid-cols-12 gap-2">
-                <select
-                  value={it.product_id}
-                  onChange={(e) => {
-                    const pr = products.find((x) => String(x.id) === e.target.value);
-                    setOrdForm((p) => ({
-                      ...p,
-                      items: p.items.map((r, i) =>
-                        i === idx
-                          ? {
-                              ...r,
-                              product_id: e.target.value,
-                              product_name: pr?.name ?? '',
-                              sku: pr?.sku ?? '',
-                              hsn_code: pr?.hsn_code ?? '',
-                              unit_price: pr ? pr.wholesale_price || pr.selling_price : 0,
-                              gst_rate: pr?.gst_rate ?? 12,
-                            }
-                          : r,
-                      ),
-                    }));
-                  }}
-                  className="col-span-5 rounded border border-[#E2E8F0] px-2 py-1.5 text-xs"
-                >
-                  {products.map((pr) => (
-                    <option key={pr.id} value={String(pr.id)}>{pr.name} (Stock: {pr.current_stock})</option>
-                  ))}
-                </select>
-                <input
-                  type="number"
-                  min={1}
-                  value={it.quantity}
-                  onChange={(e) =>
-                    setOrdForm((p) => ({
-                      ...p,
-                      items: p.items.map((r, i) => (i === idx ? { ...r, quantity: Number(e.target.value) } : r)),
-                    }))
-                  }
-                  className="col-span-2 rounded border border-[#E2E8F0] px-2 py-1.5 text-xs font-mono"
-                />
-                <input
-                  type="number"
-                  step="0.01"
-                  min={0}
-                  value={it.unit_price}
-                  onChange={(e) =>
-                    setOrdForm((p) => ({
-                      ...p,
-                      items: p.items.map((r, i) => (i === idx ? { ...r, unit_price: Number(e.target.value) } : r)),
-                    }))
-                  }
-                  className="col-span-3 rounded border border-[#E2E8F0] px-2 py-1.5 text-xs font-mono"
-                />
-                <input
-                  type="number"
-                  min={0}
-                  max={28}
-                  value={it.gst_rate}
-                  onChange={(e) =>
-                    setOrdForm((p) => ({
-                      ...p,
-                      items: p.items.map((r, i) => (i === idx ? { ...r, gst_rate: Number(e.target.value) } : r)),
-                    }))
-                  }
-                  className="col-span-2 rounded border border-[#E2E8F0] px-2 py-1.5 text-xs font-mono"
-                />
+              <div key={idx} className="grid grid-cols-3 gap-2 rounded-lg border border-[#E2E8F0] bg-[#F8FBFD] p-2.5 sm:grid-cols-12 sm:items-center sm:p-2">
+                <div className="col-span-3 sm:col-span-5">
+                  <label className="mb-1 block text-[10px] font-medium text-[#64748B] sm:hidden">Product</label>
+                  <select
+                    value={it.product_id}
+                    onChange={(e) => {
+                      const pr = products.find((x) => String(x.id) === e.target.value);
+                      setOrdForm((p) => ({
+                        ...p,
+                        items: p.items.map((r, i) =>
+                          i === idx
+                            ? {
+                                ...r,
+                                product_id: e.target.value,
+                                product_name: pr?.name ?? '',
+                                sku: pr?.sku ?? '',
+                                hsn_code: pr?.hsn_code ?? '',
+                                unit_price: pr ? pr.wholesale_price || pr.selling_price : 0,
+                                gst_rate: pr?.gst_rate ?? 12,
+                              }
+                            : r,
+                        ),
+                      }));
+                    }}
+                    className="w-full rounded border border-[#E2E8F0] bg-white px-2 py-1.5 text-xs"
+                  >
+                    {products.map((pr) => (
+                      <option key={pr.id} value={String(pr.id)}>{pr.name} (Stock: {pr.current_stock})</option>
+                    ))}
+                  </select>
+                </div>
+                <div className="col-span-1 sm:col-span-2">
+                  <label className="mb-1 block text-[10px] font-medium text-[#64748B] sm:hidden">Qty</label>
+                  <input
+                    type="number"
+                    min={1}
+                    value={it.quantity}
+                    onChange={(e) =>
+                      setOrdForm((p) => ({
+                        ...p,
+                        items: p.items.map((r, i) => (i === idx ? { ...r, quantity: Number(e.target.value) } : r)),
+                      }))
+                    }
+                    className="w-full rounded border border-[#E2E8F0] bg-white px-2 py-1.5 text-xs font-mono"
+                  />
+                </div>
+                <div className="col-span-1 sm:col-span-3">
+                  <label className="mb-1 block text-[10px] font-medium text-[#64748B] sm:hidden">Rate ₹</label>
+                  <input
+                    type="number"
+                    step="0.01"
+                    min={0}
+                    value={it.unit_price}
+                    onChange={(e) =>
+                      setOrdForm((p) => ({
+                        ...p,
+                        items: p.items.map((r, i) => (i === idx ? { ...r, unit_price: Number(e.target.value) } : r)),
+                      }))
+                    }
+                    className="w-full rounded border border-[#E2E8F0] bg-white px-2 py-1.5 text-xs font-mono"
+                  />
+                </div>
+                <div className="col-span-1 sm:col-span-2">
+                  <label className="mb-1 block text-[10px] font-medium text-[#64748B] sm:hidden">GST%</label>
+                  <input
+                    type="number"
+                    min={0}
+                    max={28}
+                    value={it.gst_rate}
+                    onChange={(e) =>
+                      setOrdForm((p) => ({
+                        ...p,
+                        items: p.items.map((r, i) => (i === idx ? { ...r, gst_rate: Number(e.target.value) } : r)),
+                      }))
+                    }
+                    className="w-full rounded border border-[#E2E8F0] bg-white px-2 py-1.5 text-xs font-mono"
+                  />
+                </div>
               </div>
             ))}
           </div>

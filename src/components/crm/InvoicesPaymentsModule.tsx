@@ -133,19 +133,19 @@ export const InvoicesPaymentsModule: React.FC<InvoicesPaymentsProps> = ({
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="font-heading text-2xl font-bold text-[#102A43]">Invoices & Payment Ledger</h1>
-          <p className="text-sm text-[#64748B]">
+          <h1 className="font-heading text-xl font-bold text-[#102A43] sm:text-2xl">Invoices & Payment Ledger</h1>
+          <p className="text-xs text-[#64748B] sm:text-sm">
             Generate Indian GST tax invoices, export branded PDFs, and track partial/full customer payments.
           </p>
         </div>
-        <div className="flex items-center gap-2">
-          <div className="flex rounded-lg border border-[#E2E8F0] bg-white p-1">
+        <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
+          <div className="flex flex-1 rounded-lg border border-[#E2E8F0] bg-white p-1 sm:flex-none">
             <button
               type="button"
               onClick={() => setTab('invoices')}
-              className={`rounded-md px-3 py-1.5 text-xs font-semibold ${
+              className={`min-h-[36px] flex-1 rounded-md px-3 py-1.5 text-xs font-semibold sm:flex-none ${
                 tab === 'invoices' ? 'bg-[#005EB8] text-white' : 'text-[#64748B]'
               }`}
             >
@@ -154,7 +154,7 @@ export const InvoicesPaymentsModule: React.FC<InvoicesPaymentsProps> = ({
             <button
               type="button"
               onClick={() => setTab('payments')}
-              className={`rounded-md px-3 py-1.5 text-xs font-semibold ${
+              className={`min-h-[36px] flex-1 rounded-md px-3 py-1.5 text-xs font-semibold sm:flex-none ${
                 tab === 'payments' ? 'bg-[#005EB8] text-white' : 'text-[#64748B]'
               }`}
             >
@@ -186,7 +186,7 @@ export const InvoicesPaymentsModule: React.FC<InvoicesPaymentsProps> = ({
                 });
                 setInvModalOpen(true);
               }}
-              className="inline-flex items-center gap-2 rounded-lg bg-[#005EB8] px-4 py-2 text-sm font-semibold text-white"
+              className="inline-flex min-h-[40px] w-full items-center justify-center gap-2 rounded-lg bg-[#005EB8] px-4 py-2 text-sm font-semibold text-white sm:w-auto"
             >
               <Plus className="h-4 w-4" /> Manual Invoice
             </button>
@@ -194,7 +194,7 @@ export const InvoicesPaymentsModule: React.FC<InvoicesPaymentsProps> = ({
             <button
               type="button"
               onClick={() => openRecordPaymentForInvoice()}
-              className="inline-flex items-center gap-2 rounded-lg bg-[#00C853] px-4 py-2 text-sm font-semibold text-white"
+              className="inline-flex min-h-[40px] w-full items-center justify-center gap-2 rounded-lg bg-[#00C853] px-4 py-2 text-sm font-semibold text-white sm:w-auto"
             >
               <Plus className="h-4 w-4" /> Record Payment
             </button>
@@ -210,83 +210,162 @@ export const InvoicesPaymentsModule: React.FC<InvoicesPaymentsProps> = ({
             description="Generate an invoice from a Sales Order or create a manual Tax Invoice."
           />
         ) : (
-          <div className="overflow-hidden rounded-xl border border-[#E2E8F0] bg-white">
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-sm">
-                <thead className="border-b border-[#E2E8F0] bg-[#F8FBFD] text-xs font-semibold text-[#64748B]">
-                  <tr>
-                    <th className="px-4 py-3">Invoice #</th>
-                    <th className="px-4 py-3">Customer</th>
-                    <th className="px-4 py-3">Issued / Due</th>
-                    <th className="px-4 py-3 text-right">Total</th>
-                    <th className="px-4 py-3 text-right">Paid</th>
-                    <th className="px-4 py-3 text-right">Outstanding</th>
-                    <th className="px-4 py-3">Status</th>
-                    <th className="px-4 py-3 text-right">Actions</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-[#E2E8F0]">
-                  {invoices.map((inv) => (
-                    <tr key={String(inv['id'])} className="hover:bg-[#F8FBFD]">
-                      <td className="px-4 py-3 font-mono text-xs font-semibold text-[#005EB8]">
+          <>
+            {/* Mobile Invoice Cards */}
+            <div className="space-y-3 md:hidden">
+              {invoices.map((inv) => (
+                <div key={String(inv['id'])} className="rounded-xl border border-[#E2E8F0] bg-white p-4">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <span className="font-mono text-xs font-semibold text-[#005EB8]">
                         {String(inv['invoice_number'])}
-                      </td>
-                      <td className="px-4 py-3">
-                        <div className="font-semibold text-[#102A43]">{String(inv['customer_name'])}</div>
-                        <div className="text-xs text-[#64748B]">{String(inv['organization_name'] || inv['customer_phone'])}</div>
-                      </td>
-                      <td className="px-4 py-3 text-xs text-[#64748B]">
-                        <div>{formatDate(String(inv['issue_date']))}</div>
-                        <div className="font-mono">Due: {formatDate(String(inv['due_date']))}</div>
-                      </td>
-                      <td className="px-4 py-3 text-right font-mono text-xs font-semibold tabular-nums">
+                      </span>
+                      <p className="mt-0.5 truncate text-sm font-semibold text-[#102A43]">
+                        {String(inv['customer_name'])}
+                      </p>
+                      <p className="truncate text-xs text-[#64748B]">
+                        {String(inv['organization_name'] || inv['customer_phone'])}
+                      </p>
+                    </div>
+                    <StatusLabel status={String(inv['status'])} />
+                  </div>
+                  <div className="mt-3 grid grid-cols-3 gap-2 rounded-lg bg-[#F8FBFD] p-2.5 text-center">
+                    <div>
+                      <p className="text-[10px] text-[#64748B]">Total</p>
+                      <p className="font-mono text-xs font-semibold text-[#102A43] tabular-nums">
                         {formatINR(Number(inv['grand_total']))}
-                      </td>
-                      <td className="px-4 py-3 text-right font-mono text-xs text-[#22C55E] tabular-nums">
+                      </p>
+                    </div>
+                    <div>
+                      <p className="text-[10px] text-[#64748B]">Paid</p>
+                      <p className="font-mono text-xs font-semibold text-[#22C55E] tabular-nums">
                         {formatINR(Number(inv['amount_paid']))}
-                      </td>
-                      <td className="px-4 py-3 text-right font-mono text-xs font-bold text-[#EF4444] tabular-nums">
+                      </p>
+                    </div>
+                    <div>
+                      <p className="text-[10px] text-[#64748B]">Outstanding</p>
+                      <p className="font-mono text-xs font-bold text-[#EF4444] tabular-nums">
                         {formatINR(Number(inv['outstanding_amount']))}
-                      </td>
-                      <td className="px-4 py-3"><StatusLabel status={String(inv['status'])} /></td>
-                      <td className="px-4 py-3 text-right">
-                        <div className="inline-flex items-center gap-1.5">
-                          <button
-                            type="button"
-                            onClick={() =>
-                              generateInvoicePdf(inv, (inv['items'] as Array<Record<string, unknown>>) ?? [], businessProfile)
-                            }
-                            className="inline-flex items-center gap-1 rounded-md border border-[#E2E8F0] px-2.5 py-1 text-xs font-medium hover:bg-white"
-                          >
-                            <FileDown className="h-3.5 w-3.5 text-[#005EB8]" /> PDF
-                          </button>
-                          <a
-                            href={`https://wa.me/${String(inv['customer_phone'] ?? '').replace(/\D/g, '')}?text=${encodeURIComponent(
-                              `Hello ${String(inv['customer_name'])}, Invoice ${String(inv['invoice_number'])} for ${formatINR(Number(inv['grand_total']))} (Balance due: ${formatINR(Number(inv['outstanding_amount']))}) from DECCAN ENTERPRISES.`,
-                            )}`}
-                            target="_blank"
-                            rel="noreferrer"
-                            className="inline-flex items-center rounded-md border border-emerald-200 bg-emerald-50 px-2 py-1 text-xs text-emerald-800"
-                          >
-                            <MessageCircle className="h-3.5 w-3.5" />
-                          </a>
-                          {Number(inv['outstanding_amount']) > 0 && inv['status'] !== 'Cancelled' && (
+                      </p>
+                    </div>
+                  </div>
+                  <div className="mt-2.5 flex items-center justify-between text-[11px] text-[#64748B]">
+                    <span>Issued: {formatDate(String(inv['issue_date']))}</span>
+                    <span className="font-mono">Due: {formatDate(String(inv['due_date']))}</span>
+                  </div>
+                  <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-[#E2E8F0] pt-3">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        generateInvoicePdf(inv, (inv['items'] as Array<Record<string, unknown>>) ?? [], businessProfile)
+                      }
+                      className="inline-flex min-h-[38px] flex-1 items-center justify-center gap-1.5 rounded-lg border border-[#E2E8F0] px-3 py-1.5 text-xs font-medium text-[#102A43] hover:bg-[#F8FBFD]"
+                    >
+                      <FileDown className="h-3.5 w-3.5 text-[#005EB8]" /> PDF
+                    </button>
+                    <a
+                      href={`https://wa.me/${String(inv['customer_phone'] ?? '').replace(/\D/g, '')}?text=${encodeURIComponent(
+                        `Hello ${String(inv['customer_name'])}, Invoice ${String(inv['invoice_number'])} for ${formatINR(Number(inv['grand_total']))} (Balance due: ${formatINR(Number(inv['outstanding_amount']))}) from DECCAN ENTERPRISES.`,
+                      )}`}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex min-h-[38px] items-center justify-center gap-1 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-medium text-emerald-800"
+                    >
+                      <MessageCircle className="h-3.5 w-3.5" /> WhatsApp
+                    </a>
+                    {Number(inv['outstanding_amount']) > 0 && inv['status'] !== 'Cancelled' && (
+                      <button
+                        type="button"
+                        onClick={() => openRecordPaymentForInvoice(inv)}
+                        className="inline-flex min-h-[38px] flex-1 items-center justify-center rounded-lg bg-[#00C853] px-3 py-1.5 text-xs font-semibold text-white"
+                      >
+                        Receive Payment
+                      </button>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            {/* Desktop Invoice Table */}
+            <div className="hidden overflow-hidden rounded-xl border border-[#E2E8F0] bg-white md:block">
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-sm">
+                  <thead className="border-b border-[#E2E8F0] bg-[#F8FBFD] text-xs font-semibold text-[#64748B]">
+                    <tr>
+                      <th className="px-4 py-3">Invoice #</th>
+                      <th className="px-4 py-3">Customer</th>
+                      <th className="px-4 py-3">Issued / Due</th>
+                      <th className="px-4 py-3 text-right">Total</th>
+                      <th className="px-4 py-3 text-right">Paid</th>
+                      <th className="px-4 py-3 text-right">Outstanding</th>
+                      <th className="px-4 py-3">Status</th>
+                      <th className="px-4 py-3 text-right">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[#E2E8F0]">
+                    {invoices.map((inv) => (
+                      <tr key={String(inv['id'])} className="hover:bg-[#F8FBFD]">
+                        <td className="px-4 py-3 font-mono text-xs font-semibold text-[#005EB8]">
+                          {String(inv['invoice_number'])}
+                        </td>
+                        <td className="px-4 py-3">
+                          <div className="font-semibold text-[#102A43]">{String(inv['customer_name'])}</div>
+                          <div className="text-xs text-[#64748B]">{String(inv['organization_name'] || inv['customer_phone'])}</div>
+                        </td>
+                        <td className="px-4 py-3 text-xs text-[#64748B]">
+                          <div>{formatDate(String(inv['issue_date']))}</div>
+                          <div className="font-mono">Due: {formatDate(String(inv['due_date']))}</div>
+                        </td>
+                        <td className="px-4 py-3 text-right font-mono text-xs font-semibold tabular-nums">
+                          {formatINR(Number(inv['grand_total']))}
+                        </td>
+                        <td className="px-4 py-3 text-right font-mono text-xs text-[#22C55E] tabular-nums">
+                          {formatINR(Number(inv['amount_paid']))}
+                        </td>
+                        <td className="px-4 py-3 text-right font-mono text-xs font-bold text-[#EF4444] tabular-nums">
+                          {formatINR(Number(inv['outstanding_amount']))}
+                        </td>
+                        <td className="px-4 py-3"><StatusLabel status={String(inv['status'])} /></td>
+                        <td className="px-4 py-3 text-right">
+                          <div className="inline-flex items-center gap-1.5">
                             <button
                               type="button"
-                              onClick={() => openRecordPaymentForInvoice(inv)}
-                              className="rounded-md bg-[#00C853] px-2.5 py-1 text-xs font-semibold text-white"
+                              onClick={() =>
+                                generateInvoicePdf(inv, (inv['items'] as Array<Record<string, unknown>>) ?? [], businessProfile)
+                              }
+                              className="inline-flex items-center gap-1 rounded-md border border-[#E2E8F0] px-2.5 py-1 text-xs font-medium hover:bg-white"
                             >
-                              Receive
+                              <FileDown className="h-3.5 w-3.5 text-[#005EB8]" /> PDF
                             </button>
-                          )}
-                        </div>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+                            <a
+                              href={`https://wa.me/${String(inv['customer_phone'] ?? '').replace(/\D/g, '')}?text=${encodeURIComponent(
+                                `Hello ${String(inv['customer_name'])}, Invoice ${String(inv['invoice_number'])} for ${formatINR(Number(inv['grand_total']))} (Balance due: ${formatINR(Number(inv['outstanding_amount']))}) from DECCAN ENTERPRISES.`,
+                              )}`}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="inline-flex items-center rounded-md border border-emerald-200 bg-emerald-50 px-2 py-1 text-xs text-emerald-800"
+                            >
+                              <MessageCircle className="h-3.5 w-3.5" />
+                            </a>
+                            {Number(inv['outstanding_amount']) > 0 && inv['status'] !== 'Cancelled' && (
+                              <button
+                                type="button"
+                                onClick={() => openRecordPaymentForInvoice(inv)}
+                                className="rounded-md bg-[#00C853] px-2.5 py-1 text-xs font-semibold text-white"
+                              >
+                                Receive
+                              </button>
+                            )}
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
             </div>
-          </div>
+          </>
         )
       ) : payments.length === 0 ? (
         <EmptyState
@@ -295,50 +374,94 @@ export const InvoicesPaymentsModule: React.FC<InvoicesPaymentsProps> = ({
           description="Record Cash, UPI, Bank Transfer, or Cheque payments against customer invoices."
         />
       ) : (
-        <div className="overflow-hidden rounded-xl border border-[#E2E8F0] bg-white">
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm">
-              <thead className="border-b border-[#E2E8F0] bg-[#F8FBFD] text-xs font-semibold text-[#64748B]">
-                <tr>
-                  <th className="px-4 py-3">Payment #</th>
-                  <th className="px-4 py-3">Customer</th>
-                  <th className="px-4 py-3">Invoice</th>
-                  <th className="px-4 py-3">Method / Ref</th>
-                  <th className="px-4 py-3">Date</th>
-                  <th className="px-4 py-3 text-right">Amount</th>
-                  <th className="px-4 py-3 text-right">Receipt</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[#E2E8F0]">
-                {payments.map((pay) => (
-                  <tr key={String(pay['id'])} className="hover:bg-[#F8FBFD]">
-                    <td className="px-4 py-3 font-mono text-xs font-semibold text-[#005EB8]">{String(pay['payment_number'])}</td>
-                    <td className="px-4 py-3 text-sm font-medium text-[#102A43]">{String(pay['customer_name'])}</td>
-                    <td className="px-4 py-3 font-mono text-xs text-[#64748B]">{String(pay['invoice_number'] || 'On Account')}</td>
-                    <td className="px-4 py-3 text-xs">
-                      <span className="font-medium text-[#102A43]">{String(pay['payment_method'])}</span>
-                      {pay['transaction_ref'] ? <span className="ml-1.5 font-mono text-[#64748B]">({String(pay['transaction_ref'])})</span> : null}
-                    </td>
-                    <td className="px-4 py-3 font-mono text-xs text-[#64748B]">{formatDate(String(pay['payment_date']))}</td>
-                    <td className={`px-4 py-3 text-right font-mono text-sm font-bold tabular-nums ${pay['is_refund'] ? 'text-[#EF4444]' : 'text-[#22C55E]'}`}>
-                      {pay['is_refund'] ? '-' : ''}
-                      {formatINR(Number(pay['amount']))}
-                    </td>
-                    <td className="px-4 py-3 text-right">
-                      <button
-                        type="button"
-                        onClick={() => generatePaymentReceiptPdf(pay, businessProfile)}
-                        className="inline-flex items-center gap-1 rounded-md border border-[#E2E8F0] px-2.5 py-1 text-xs font-medium hover:bg-white"
-                      >
-                        <FileDown className="h-3.5 w-3.5 text-[#005EB8]" /> Receipt
-                      </button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+        <>
+          {/* Mobile Payment Cards */}
+          <div className="space-y-3 md:hidden">
+            {payments.map((pay) => (
+              <div key={String(pay['id'])} className="rounded-xl border border-[#E2E8F0] bg-white p-4">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <span className="font-mono text-xs font-semibold text-[#005EB8]">
+                      {String(pay['payment_number'])}
+                    </span>
+                    <p className="mt-0.5 truncate text-sm font-semibold text-[#102A43]">
+                      {String(pay['customer_name'])}
+                    </p>
+                    <p className="mt-0.5 font-mono text-xs text-[#64748B]">
+                      {String(pay['invoice_number'] || 'On Account')}
+                    </p>
+                  </div>
+                  <p className={`shrink-0 font-mono text-sm font-bold tabular-nums ${pay['is_refund'] ? 'text-[#EF4444]' : 'text-[#22C55E]'}`}>
+                    {pay['is_refund'] ? '-' : ''}
+                    {formatINR(Number(pay['amount']))}
+                  </p>
+                </div>
+                <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 text-xs text-[#64748B]">
+                  <span>
+                    <strong className="text-[#102A43]">{String(pay['payment_method'])}</strong>
+                    {pay['transaction_ref'] ? <span className="ml-1 font-mono">({String(pay['transaction_ref'])})</span> : null}
+                  </span>
+                  <span className="font-mono">{formatDate(String(pay['payment_date']))}</span>
+                </div>
+                <div className="mt-3 border-t border-[#E2E8F0] pt-3">
+                  <button
+                    type="button"
+                    onClick={() => generatePaymentReceiptPdf(pay, businessProfile)}
+                    className="inline-flex min-h-[38px] w-full items-center justify-center gap-1.5 rounded-lg border border-[#E2E8F0] px-3 py-1.5 text-xs font-medium text-[#102A43] hover:bg-[#F8FBFD]"
+                  >
+                    <FileDown className="h-3.5 w-3.5 text-[#005EB8]" /> Download Receipt PDF
+                  </button>
+                </div>
+              </div>
+            ))}
           </div>
-        </div>
+
+          {/* Desktop Payment Table */}
+          <div className="hidden overflow-hidden rounded-xl border border-[#E2E8F0] bg-white md:block">
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-sm">
+                <thead className="border-b border-[#E2E8F0] bg-[#F8FBFD] text-xs font-semibold text-[#64748B]">
+                  <tr>
+                    <th className="px-4 py-3">Payment #</th>
+                    <th className="px-4 py-3">Customer</th>
+                    <th className="px-4 py-3">Invoice</th>
+                    <th className="px-4 py-3">Method / Ref</th>
+                    <th className="px-4 py-3">Date</th>
+                    <th className="px-4 py-3 text-right">Amount</th>
+                    <th className="px-4 py-3 text-right">Receipt</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#E2E8F0]">
+                  {payments.map((pay) => (
+                    <tr key={String(pay['id'])} className="hover:bg-[#F8FBFD]">
+                      <td className="px-4 py-3 font-mono text-xs font-semibold text-[#005EB8]">{String(pay['payment_number'])}</td>
+                      <td className="px-4 py-3 text-sm font-medium text-[#102A43]">{String(pay['customer_name'])}</td>
+                      <td className="px-4 py-3 font-mono text-xs text-[#64748B]">{String(pay['invoice_number'] || 'On Account')}</td>
+                      <td className="px-4 py-3 text-xs">
+                        <span className="font-medium text-[#102A43]">{String(pay['payment_method'])}</span>
+                        {pay['transaction_ref'] ? <span className="ml-1.5 font-mono text-[#64748B]">({String(pay['transaction_ref'])})</span> : null}
+                      </td>
+                      <td className="px-4 py-3 font-mono text-xs text-[#64748B]">{formatDate(String(pay['payment_date']))}</td>
+                      <td className={`px-4 py-3 text-right font-mono text-sm font-bold tabular-nums ${pay['is_refund'] ? 'text-[#EF4444]' : 'text-[#22C55E]'}`}>
+                        {pay['is_refund'] ? '-' : ''}
+                        {formatINR(Number(pay['amount']))}
+                      </td>
+                      <td className="px-4 py-3 text-right">
+                        <button
+                          type="button"
+                          onClick={() => generatePaymentReceiptPdf(pay, businessProfile)}
+                          className="inline-flex items-center gap-1 rounded-md border border-[#E2E8F0] px-2.5 py-1 text-xs font-medium hover:bg-white"
+                        >
+                          <FileDown className="h-3.5 w-3.5 text-[#005EB8]" /> Receipt
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </>
       )}
 
       {/* Manual Invoice Modal */}
@@ -392,78 +515,90 @@ export const InvoicesPaymentsModule: React.FC<InvoicesPaymentsProps> = ({
               </button>
             </div>
             {invForm.items.map((it, idx) => (
-              <div key={idx} className="grid grid-cols-12 gap-2">
-                <select
-                  value={it.product_id}
-                  onChange={(e) => {
-                    const pr = products.find((x) => String(x.id) === e.target.value);
-                    setInvForm((p) => ({
-                      ...p,
-                      items: p.items.map((r, i) =>
-                        i === idx
-                          ? {
-                              ...r,
-                              product_id: e.target.value,
-                              product_name: pr?.name ?? '',
-                              hsn_code: pr?.hsn_code ?? '',
-                              unit_price: pr ? pr.wholesale_price || pr.selling_price : 0,
-                              gst_rate: pr?.gst_rate ?? 12,
-                            }
-                          : r,
-                      ),
-                    }));
-                  }}
-                  className="col-span-5 rounded border border-[#E2E8F0] px-2 py-1.5 text-xs"
-                >
-                  {products.map((pr) => (
-                    <option key={pr.id} value={String(pr.id)}>{pr.name}</option>
-                  ))}
-                </select>
-                <input
-                  type="number"
-                  min={1}
-                  value={it.quantity}
-                  onChange={(e) =>
-                    setInvForm((p) => ({
-                      ...p,
-                      items: p.items.map((r, i) => (i === idx ? { ...r, quantity: Number(e.target.value) } : r)),
-                    }))
-                  }
-                  className="col-span-2 rounded border border-[#E2E8F0] px-2 py-1.5 text-xs font-mono"
-                />
-                <input
-                  type="number"
-                  step="0.01"
-                  min={0}
-                  value={it.unit_price}
-                  onChange={(e) =>
-                    setInvForm((p) => ({
-                      ...p,
-                      items: p.items.map((r, i) => (i === idx ? { ...r, unit_price: Number(e.target.value) } : r)),
-                    }))
-                  }
-                  className="col-span-3 rounded border border-[#E2E8F0] px-2 py-1.5 text-xs font-mono"
-                />
-                <input
-                  type="number"
-                  min={0}
-                  max={28}
-                  value={it.gst_rate}
-                  onChange={(e) =>
-                    setInvForm((p) => ({
-                      ...p,
-                      items: p.items.map((r, i) => (i === idx ? { ...r, gst_rate: Number(e.target.value) } : r)),
-                    }))
-                  }
-                  className="col-span-2 rounded border border-[#E2E8F0] px-2 py-1.5 text-xs font-mono"
-                />
+              <div key={idx} className="grid grid-cols-3 gap-2 rounded-lg border border-[#E2E8F0] bg-[#F8FBFD] p-2.5 sm:grid-cols-12 sm:border-0 sm:bg-transparent sm:p-0">
+                <div className="col-span-3 sm:col-span-5">
+                  <label className="mb-0.5 block text-[10px] font-medium text-[#64748B] sm:hidden">Product</label>
+                  <select
+                    value={it.product_id}
+                    onChange={(e) => {
+                      const pr = products.find((x) => String(x.id) === e.target.value);
+                      setInvForm((p) => ({
+                        ...p,
+                        items: p.items.map((r, i) =>
+                          i === idx
+                            ? {
+                                ...r,
+                                product_id: e.target.value,
+                                product_name: pr?.name ?? '',
+                                hsn_code: pr?.hsn_code ?? '',
+                                unit_price: pr ? pr.wholesale_price || pr.selling_price : 0,
+                                gst_rate: pr?.gst_rate ?? 12,
+                              }
+                            : r,
+                        ),
+                      }));
+                    }}
+                    className="w-full rounded border border-[#E2E8F0] bg-white px-2 py-1.5 text-xs"
+                  >
+                    {products.map((pr) => (
+                      <option key={pr.id} value={String(pr.id)}>{pr.name}</option>
+                    ))}
+                  </select>
+                </div>
+                <div className="sm:col-span-2">
+                  <label className="mb-0.5 block text-[10px] font-medium text-[#64748B] sm:hidden">Qty</label>
+                  <input
+                    type="number"
+                    min={1}
+                    value={it.quantity}
+                    onChange={(e) =>
+                      setInvForm((p) => ({
+                        ...p,
+                        items: p.items.map((r, i) => (i === idx ? { ...r, quantity: Number(e.target.value) } : r)),
+                      }))
+                    }
+                    className="w-full rounded border border-[#E2E8F0] bg-white px-2 py-1.5 font-mono text-xs"
+                  />
+                </div>
+                <div className="sm:col-span-3">
+                  <label className="mb-0.5 block text-[10px] font-medium text-[#64748B] sm:hidden">Rate (₹)</label>
+                  <input
+                    type="number"
+                    step="0.01"
+                    min={0}
+                    value={it.unit_price}
+                    onChange={(e) =>
+                      setInvForm((p) => ({
+                        ...p,
+                        items: p.items.map((r, i) => (i === idx ? { ...r, unit_price: Number(e.target.value) } : r)),
+                      }))
+                    }
+                    className="w-full rounded border border-[#E2E8F0] bg-white px-2 py-1.5 font-mono text-xs"
+                  />
+                </div>
+                <div className="sm:col-span-2">
+                  <label className="mb-0.5 block text-[10px] font-medium text-[#64748B] sm:hidden">GST %</label>
+                  <input
+                    type="number"
+                    min={0}
+                    max={28}
+                    value={it.gst_rate}
+                    onChange={(e) =>
+                      setInvForm((p) => ({
+                        ...p,
+                        items: p.items.map((r, i) => (i === idx ? { ...r, gst_rate: Number(e.target.value) } : r)),
+                      }))
+                    }
+                    className="w-full rounded border border-[#E2E8F0] bg-white px-2 py-1.5 font-mono text-xs"
+                  />
+                </div>
               </div>
             ))}
           </div>
 
-          <div className="flex justify-end gap-2">
-            <button type="button" onClick={() => setInvModalOpen(false)} className="rounded-lg border border-[#E2E8F0] px-4 py-2 text-sm">Cancel</button>
-            <button type="submit" className="rounded-lg bg-[#005EB8] px-5 py-2 text-sm font-semibold text-white">Issue Invoice</button>
+          <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+            <button type="button" onClick={() => setInvModalOpen(false)} className="min-h-[42px] rounded-lg border border-[#E2E8F0] px-4 py-2 text-sm sm:min-h-0">Cancel</button>
+            <button type="submit" className="min-h-[42px] rounded-lg bg-[#005EB8] px-5 py-2 text-sm font-semibold text-white sm:min-h-0">Issue Invoice</button>
           </div>
         </form>
       </Modal>
@@ -505,7 +640,7 @@ export const InvoicesPaymentsModule: React.FC<InvoicesPaymentsProps> = ({
                 ))}
             </select>
           </div>
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div>
               <label className="mb-1 block text-xs font-medium">Amount (₹) *</label>
               <input type="number" step="0.01" min={0.01} required value={payForm.amount} onChange={(e) => setPayForm((p) => ({ ...p, amount: Number(e.target.value) }))} className="w-full rounded-lg border border-[#E2E8F0] px-3 py-2 text-sm font-mono" />
@@ -521,7 +656,7 @@ export const InvoicesPaymentsModule: React.FC<InvoicesPaymentsProps> = ({
               </select>
             </div>
           </div>
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div>
               <label className="mb-1 block text-xs font-medium">Transaction Reference</label>
               <input type="text" value={payForm.transaction_ref} onChange={(e) => setPayForm((p) => ({ ...p, transaction_ref: e.target.value }))} placeholder="UTR / Cheque #" className="w-full rounded-lg border border-[#E2E8F0] px-3 py-2 text-sm font-mono" />
@@ -531,13 +666,13 @@ export const InvoicesPaymentsModule: React.FC<InvoicesPaymentsProps> = ({
               <input type="date" value={payForm.payment_date} onChange={(e) => setPayForm((p) => ({ ...p, payment_date: e.target.value }))} className="w-full rounded-lg border border-[#E2E8F0] px-3 py-2 text-sm" />
             </div>
           </div>
-          <label className="inline-flex items-center gap-2 text-xs text-[#64748B]">
+          <label className="inline-flex min-h-[36px] items-center gap-2 text-xs text-[#64748B]">
             <input type="checkbox" checked={payForm.is_refund} onChange={(e) => setPayForm((p) => ({ ...p, is_refund: e.target.checked }))} />
             Mark as Refund Entry
           </label>
-          <div className="flex justify-end gap-2">
-            <button type="button" onClick={() => setPayModalOpen(false)} className="rounded-lg border border-[#E2E8F0] px-4 py-2 text-sm">Cancel</button>
-            <button type="submit" className="rounded-lg bg-[#00C853] px-5 py-2 text-sm font-semibold text-white">Save Payment</button>
+          <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+            <button type="button" onClick={() => setPayModalOpen(false)} className="min-h-[42px] rounded-lg border border-[#E2E8F0] px-4 py-2 text-sm sm:min-h-0">Cancel</button>
+            <button type="submit" className="min-h-[42px] rounded-lg bg-[#00C853] px-5 py-2 text-sm font-semibold text-white sm:min-h-0">Save Payment</button>
           </div>
         </form>
       </Modal>

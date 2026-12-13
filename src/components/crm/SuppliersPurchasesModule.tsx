@@ -159,19 +159,19 @@ export const SuppliersPurchasesModule: React.FC<SuppliersPurchasesProps> = ({
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-4">
+      <div className="flex flex-wrap items-center justify-between gap-3 sm:gap-4">
         <div>
-          <h1 className="font-heading text-2xl font-bold text-[#102A43]">Suppliers & Purchase Orders</h1>
-          <p className="text-sm text-[#64748B]">
+          <h1 className="font-heading text-xl font-bold text-[#102A43] sm:text-2xl">Suppliers & Purchase Orders</h1>
+          <p className="text-xs sm:text-sm text-[#64748B]">
             Manage surgical manufacturers/distributors, procure stock, and receive verified quantities into inventory.
           </p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex w-full flex-wrap items-center justify-between gap-2 sm:w-auto sm:justify-end">
           <div className="flex rounded-lg border border-[#E2E8F0] bg-white p-1">
             <button
               type="button"
               onClick={() => setTab('suppliers')}
-              className={`rounded-md px-3 py-1.5 text-xs font-semibold ${
+              className={`min-h-[36px] rounded-md px-3 py-1.5 text-xs font-semibold whitespace-nowrap ${
                 tab === 'suppliers' ? 'bg-[#005EB8] text-white' : 'text-[#64748B]'
               }`}
             >
@@ -180,7 +180,7 @@ export const SuppliersPurchasesModule: React.FC<SuppliersPurchasesProps> = ({
             <button
               type="button"
               onClick={() => setTab('purchases')}
-              className={`rounded-md px-3 py-1.5 text-xs font-semibold ${
+              className={`min-h-[36px] rounded-md px-3 py-1.5 text-xs font-semibold whitespace-nowrap ${
                 tab === 'purchases' ? 'bg-[#005EB8] text-white' : 'text-[#64748B]'
               }`}
             >
@@ -191,7 +191,7 @@ export const SuppliersPurchasesModule: React.FC<SuppliersPurchasesProps> = ({
             <button
               type="button"
               onClick={() => setSupModalOpen(true)}
-              className="inline-flex items-center gap-2 rounded-lg bg-[#005EB8] px-4 py-2 text-sm font-semibold text-white"
+              className="inline-flex min-h-[40px] items-center gap-2 rounded-lg bg-[#005EB8] px-4 py-2 text-sm font-semibold text-white"
             >
               <Plus className="h-4 w-4" /> Add Supplier
             </button>
@@ -216,7 +216,7 @@ export const SuppliersPurchasesModule: React.FC<SuppliersPurchasesProps> = ({
                 });
                 setPoModalOpen(true);
               }}
-              className="inline-flex items-center gap-2 rounded-lg bg-[#005EB8] px-4 py-2 text-sm font-semibold text-white"
+              className="inline-flex min-h-[40px] items-center gap-2 rounded-lg bg-[#005EB8] px-4 py-2 text-sm font-semibold text-white"
             >
               <Plus className="h-4 w-4" /> Create PO
             </button>
@@ -238,38 +238,66 @@ export const SuppliersPurchasesModule: React.FC<SuppliersPurchasesProps> = ({
           />
         ) : (
           <div className="overflow-hidden rounded-xl border border-[#E2E8F0] bg-white">
-            <table className="w-full text-left text-sm">
-              <thead className="border-b border-[#E2E8F0] bg-[#F8FBFD] text-xs font-semibold text-[#64748B]">
-                <tr>
-                  <th className="px-4 py-3">Code</th>
-                  <th className="px-4 py-3">Company / Contact</th>
-                  <th className="px-4 py-3">Phone / Email</th>
-                  <th className="px-4 py-3">GSTIN</th>
-                  <th className="px-4 py-3 text-right">POs</th>
-                  <th className="px-4 py-3 text-right">Payable Balance</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[#E2E8F0]">
-                {suppliers.map((s) => (
-                  <tr key={s.id} className="hover:bg-[#F8FBFD]">
-                    <td className="px-4 py-3 font-mono text-xs text-[#005EB8]">{s.supplier_code}</td>
-                    <td className="px-4 py-3">
-                      <div className="font-semibold text-[#102A43]">{s.company_name}</div>
-                      <div className="text-xs text-[#64748B]">{s.contact_person || s.name}</div>
-                    </td>
-                    <td className="px-4 py-3 text-xs">
-                      <div>{s.phone}</div>
-                      {s.email && <div className="text-[#64748B]">{s.email}</div>}
-                    </td>
-                    <td className="px-4 py-3 font-mono text-xs text-[#64748B]">{s.gstin || '—'}</td>
-                    <td className="px-4 py-3 text-right font-mono text-xs">{s.po_count ?? 0}</td>
-                    <td className="px-4 py-3 text-right font-mono text-xs font-semibold tabular-nums">
-                      {formatINR(s.payable_balance ?? 0)}
-                    </td>
+            {/* Mobile Supplier Cards */}
+            <div className="divide-y divide-[#E2E8F0] md:hidden">
+              {suppliers.map((s) => (
+                <div key={s.id} className="space-y-2 p-4">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <span className="font-mono text-[11px] font-semibold text-[#005EB8]">{s.supplier_code}</span>
+                      <p className="font-heading text-base font-semibold text-[#102A43]">{s.company_name}</p>
+                      <p className="text-xs text-[#64748B]">{s.contact_person || s.name}</p>
+                    </div>
+                    <div className="text-right shrink-0">
+                      <span className="block text-[10px] text-[#64748B]">Payable</span>
+                      <span className="font-mono text-sm font-bold text-[#102A43] tabular-nums">
+                        {formatINR(s.payable_balance ?? 0)}
+                      </span>
+                    </div>
+                  </div>
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#64748B]">
+                    <span>{s.phone}{s.email ? ` · ${s.email}` : ''}</span>
+                    <span className="font-mono">{s.po_count ?? 0} POs{s.gstin ? ` · ${s.gstin}` : ''}</span>
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            {/* Tablet & Desktop Table */}
+            <div className="hidden overflow-x-auto md:block">
+              <table className="w-full text-left text-sm">
+                <thead className="border-b border-[#E2E8F0] bg-[#F8FBFD] text-xs font-semibold text-[#64748B]">
+                  <tr>
+                    <th className="px-4 py-3">Code</th>
+                    <th className="px-4 py-3">Company / Contact</th>
+                    <th className="px-4 py-3">Phone / Email</th>
+                    <th className="px-4 py-3">GSTIN</th>
+                    <th className="px-4 py-3 text-right">POs</th>
+                    <th className="px-4 py-3 text-right">Payable Balance</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody className="divide-y divide-[#E2E8F0]">
+                  {suppliers.map((s) => (
+                    <tr key={s.id} className="hover:bg-[#F8FBFD]">
+                      <td className="px-4 py-3 font-mono text-xs text-[#005EB8]">{s.supplier_code}</td>
+                      <td className="px-4 py-3">
+                        <div className="font-semibold text-[#102A43]">{s.company_name}</div>
+                        <div className="text-xs text-[#64748B]">{s.contact_person || s.name}</div>
+                      </td>
+                      <td className="px-4 py-3 text-xs">
+                        <div>{s.phone}</div>
+                        {s.email && <div className="text-[#64748B]">{s.email}</div>}
+                      </td>
+                      <td className="px-4 py-3 font-mono text-xs text-[#64748B]">{s.gstin || '—'}</td>
+                      <td className="px-4 py-3 text-right font-mono text-xs">{s.po_count ?? 0}</td>
+                      <td className="px-4 py-3 text-right font-mono text-xs font-semibold tabular-nums">
+                        {formatINR(s.payable_balance ?? 0)}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           </div>
         )
       ) : purchases.length === 0 ? (
@@ -287,64 +315,114 @@ export const SuppliersPurchasesModule: React.FC<SuppliersPurchasesProps> = ({
         />
       ) : (
         <div className="overflow-hidden rounded-xl border border-[#E2E8F0] bg-white">
-          <table className="w-full text-left text-sm">
-            <thead className="border-b border-[#E2E8F0] bg-[#F8FBFD] text-xs font-semibold text-[#64748B]">
-              <tr>
-                <th className="px-4 py-3">PO Number</th>
-                <th className="px-4 py-3">Supplier</th>
-                <th className="px-4 py-3">Order Date</th>
-                <th className="px-4 py-3">Status</th>
-                <th className="px-4 py-3 text-right">Total</th>
-                <th className="px-4 py-3 text-right">Paid</th>
-                <th className="px-4 py-3 text-right">Actions</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-[#E2E8F0]">
-              {purchases.map((po) => (
-                <tr key={String(po['id'])} className="hover:bg-[#F8FBFD]">
-                  <td className="px-4 py-3 font-mono text-xs font-semibold text-[#005EB8]">{String(po['po_number'])}</td>
-                  <td className="px-4 py-3 text-sm font-medium text-[#102A43]">{String(po['supplier_name'])}</td>
-                  <td className="px-4 py-3 text-xs text-[#64748B]">{formatDate(String(po['order_date']))}</td>
-                  <td className="px-4 py-3"><StatusLabel status={String(po['status'])} /></td>
-                  <td className="px-4 py-3 text-right font-mono text-xs font-semibold tabular-nums">
-                    {formatINR(Number(po['total_amount']))}
-                  </td>
-                  <td className="px-4 py-3 text-right font-mono text-xs tabular-nums">
-                    {formatINR(Number(po['paid_amount']))}
-                  </td>
-                  <td className="px-4 py-3 text-right">
-                    <div className="inline-flex gap-2">
-                      {po['status'] !== 'Received' && po['status'] !== 'Closed' && (
-                        <button
-                          type="button"
-                          onClick={() => openReceiveModal(po)}
-                          className="inline-flex items-center gap-1 rounded-md bg-[#00C853] px-2.5 py-1 text-xs font-semibold text-white"
-                        >
-                          <PackageCheck className="h-3.5 w-3.5" /> Receive
-                        </button>
-                      )}
-                      {Number(po['paid_amount']) < Number(po['total_amount']) && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setPayForm({
-                              amount: Math.max(0, Number(po['total_amount']) - Number(po['paid_amount'])),
-                              payment_method: 'Bank Transfer',
-                              reference_no: '',
-                            });
-                            setPayPo(po);
-                          }}
-                          className="rounded-md border border-[#E2E8F0] px-2.5 py-1 text-xs font-medium"
-                        >
-                          Pay
-                        </button>
-                      )}
-                    </div>
-                  </td>
+          {/* Mobile Purchase Cards */}
+          <div className="divide-y divide-[#E2E8F0] md:hidden">
+            {purchases.map((po) => (
+              <div key={String(po['id'])} className="space-y-2.5 p-4">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <span className="font-mono text-xs font-semibold text-[#005EB8]">{String(po['po_number'])}</span>
+                    <p className="font-heading text-base font-semibold text-[#102A43]">{String(po['supplier_name'])}</p>
+                    <p className="text-xs text-[#64748B]">{formatDate(String(po['order_date']))}</p>
+                  </div>
+                  <StatusLabel status={String(po['status'])} />
+                </div>
+                <div className="flex items-center justify-between rounded-lg bg-[#F8FBFD] p-2.5 text-xs">
+                  <span>Total: <strong className="font-mono tabular-nums">{formatINR(Number(po['total_amount']))}</strong></span>
+                  <span>Paid: <strong className="font-mono text-[#22C55E] tabular-nums">{formatINR(Number(po['paid_amount']))}</strong></span>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  {po['status'] !== 'Received' && po['status'] !== 'Closed' && (
+                    <button
+                      type="button"
+                      onClick={() => openReceiveModal(po)}
+                      className="inline-flex min-h-[38px] flex-1 items-center justify-center gap-1.5 rounded-lg bg-[#00C853] px-3 py-1.5 text-xs font-semibold text-white"
+                    >
+                      <PackageCheck className="h-3.5 w-3.5" /> Receive Goods
+                    </button>
+                  )}
+                  {Number(po['paid_amount']) < Number(po['total_amount']) && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setPayForm({
+                          amount: Math.max(0, Number(po['total_amount']) - Number(po['paid_amount'])),
+                          payment_method: 'Bank Transfer',
+                          reference_no: '',
+                        });
+                        setPayPo(po);
+                      }}
+                      className="min-h-[38px] flex-1 rounded-lg border border-[#E2E8F0] px-3 py-1.5 text-xs font-semibold text-[#102A43]"
+                    >
+                      Pay Supplier
+                    </button>
+                  )}
+                </div>
+              </div>
+            ))}
+          </div>
+
+          {/* Tablet & Desktop Table */}
+          <div className="hidden overflow-x-auto md:block">
+            <table className="w-full text-left text-sm">
+              <thead className="border-b border-[#E2E8F0] bg-[#F8FBFD] text-xs font-semibold text-[#64748B]">
+                <tr>
+                  <th className="px-4 py-3">PO Number</th>
+                  <th className="px-4 py-3">Supplier</th>
+                  <th className="px-4 py-3">Order Date</th>
+                  <th className="px-4 py-3">Status</th>
+                  <th className="px-4 py-3 text-right">Total</th>
+                  <th className="px-4 py-3 text-right">Paid</th>
+                  <th className="px-4 py-3 text-right">Actions</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody className="divide-y divide-[#E2E8F0]">
+                {purchases.map((po) => (
+                  <tr key={String(po['id'])} className="hover:bg-[#F8FBFD]">
+                    <td className="px-4 py-3 font-mono text-xs font-semibold text-[#005EB8]">{String(po['po_number'])}</td>
+                    <td className="px-4 py-3 text-sm font-medium text-[#102A43]">{String(po['supplier_name'])}</td>
+                    <td className="px-4 py-3 text-xs text-[#64748B]">{formatDate(String(po['order_date']))}</td>
+                    <td className="px-4 py-3"><StatusLabel status={String(po['status'])} /></td>
+                    <td className="px-4 py-3 text-right font-mono text-xs font-semibold tabular-nums">
+                      {formatINR(Number(po['total_amount']))}
+                    </td>
+                    <td className="px-4 py-3 text-right font-mono text-xs tabular-nums">
+                      {formatINR(Number(po['paid_amount']))}
+                    </td>
+                    <td className="px-4 py-3 text-right">
+                      <div className="inline-flex gap-2">
+                        {po['status'] !== 'Received' && po['status'] !== 'Closed' && (
+                          <button
+                            type="button"
+                            onClick={() => openReceiveModal(po)}
+                            className="inline-flex items-center gap-1 rounded-md bg-[#00C853] px-2.5 py-1 text-xs font-semibold text-white"
+                          >
+                            <PackageCheck className="h-3.5 w-3.5" /> Receive
+                          </button>
+                        )}
+                        {Number(po['paid_amount']) < Number(po['total_amount']) && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setPayForm({
+                                amount: Math.max(0, Number(po['total_amount']) - Number(po['paid_amount'])),
+                                payment_method: 'Bank Transfer',
+                                reference_no: '',
+                              });
+                              setPayPo(po);
+                            }}
+                            className="rounded-md border border-[#E2E8F0] px-2.5 py-1 text-xs font-medium"
+                          >
+                            Pay
+                          </button>
+                        )}
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         </div>
       )}
 
@@ -428,68 +506,80 @@ export const SuppliersPurchasesModule: React.FC<SuppliersPurchasesProps> = ({
               </button>
             </div>
             {poForm.items.map((it, idx) => (
-              <div key={idx} className="grid grid-cols-12 gap-2">
-                <select
-                  value={it.product_id}
-                  onChange={(e) => {
-                    const pid = e.target.value;
-                    const prod = products.find((pr) => String(pr.id) === pid);
-                    setPoForm((p) => ({
-                      ...p,
-                      items: p.items.map((row, i) =>
-                        i === idx
-                          ? { ...row, product_id: pid, unit_cost: prod?.purchase_price ?? row.unit_cost, gst_rate: prod?.gst_rate ?? row.gst_rate }
-                          : row,
-                      ),
-                    }));
-                  }}
-                  className="col-span-5 rounded-lg border border-[#E2E8F0] px-2 py-1.5 text-xs"
-                >
-                  {products.map((pr) => (
-                    <option key={pr.id} value={String(pr.id)}>{pr.name}</option>
-                  ))}
-                </select>
-                <input
-                  type="number"
-                  min={1}
-                  placeholder="Qty"
-                  value={it.quantity_ordered}
-                  onChange={(e) =>
-                    setPoForm((p) => ({
-                      ...p,
-                      items: p.items.map((r, i) => (i === idx ? { ...r, quantity_ordered: Number(e.target.value) } : r)),
-                    }))
-                  }
-                  className="col-span-2 rounded-lg border border-[#E2E8F0] px-2 py-1.5 text-xs font-mono"
-                />
-                <input
-                  type="number"
-                  step="0.01"
-                  min={0}
-                  placeholder="Cost ₹"
-                  value={it.unit_cost}
-                  onChange={(e) =>
-                    setPoForm((p) => ({
-                      ...p,
-                      items: p.items.map((r, i) => (i === idx ? { ...r, unit_cost: Number(e.target.value) } : r)),
-                    }))
-                  }
-                  className="col-span-3 rounded-lg border border-[#E2E8F0] px-2 py-1.5 text-xs font-mono"
-                />
-                <input
-                  type="number"
-                  min={0}
-                  max={28}
-                  placeholder="GST%"
-                  value={it.gst_rate}
-                  onChange={(e) =>
-                    setPoForm((p) => ({
-                      ...p,
-                      items: p.items.map((r, i) => (i === idx ? { ...r, gst_rate: Number(e.target.value) } : r)),
-                    }))
-                  }
-                  className="col-span-2 rounded-lg border border-[#E2E8F0] px-2 py-1.5 text-xs font-mono"
-                />
+              <div key={idx} className="grid grid-cols-3 gap-2 rounded-lg border border-[#E2E8F0] bg-[#F8FBFD] p-2.5 sm:grid-cols-12 sm:items-center sm:p-2">
+                <div className="col-span-3 sm:col-span-5">
+                  <label className="mb-1 block text-[10px] font-medium text-[#64748B] sm:hidden">Product</label>
+                  <select
+                    value={it.product_id}
+                    onChange={(e) => {
+                      const pid = e.target.value;
+                      const prod = products.find((pr) => String(pr.id) === pid);
+                      setPoForm((p) => ({
+                        ...p,
+                        items: p.items.map((row, i) =>
+                          i === idx
+                            ? { ...row, product_id: pid, unit_cost: prod?.purchase_price ?? row.unit_cost, gst_rate: prod?.gst_rate ?? row.gst_rate }
+                            : row,
+                        ),
+                      }));
+                    }}
+                    className="w-full rounded-lg border border-[#E2E8F0] bg-white px-2 py-1.5 text-xs"
+                  >
+                    {products.map((pr) => (
+                      <option key={pr.id} value={String(pr.id)}>{pr.name}</option>
+                    ))}
+                  </select>
+                </div>
+                <div className="col-span-1 sm:col-span-2">
+                  <label className="mb-1 block text-[10px] font-medium text-[#64748B] sm:hidden">Qty</label>
+                  <input
+                    type="number"
+                    min={1}
+                    placeholder="Qty"
+                    value={it.quantity_ordered}
+                    onChange={(e) =>
+                      setPoForm((p) => ({
+                        ...p,
+                        items: p.items.map((r, i) => (i === idx ? { ...r, quantity_ordered: Number(e.target.value) } : r)),
+                      }))
+                    }
+                    className="w-full rounded-lg border border-[#E2E8F0] bg-white px-2 py-1.5 text-xs font-mono"
+                  />
+                </div>
+                <div className="col-span-1 sm:col-span-3">
+                  <label className="mb-1 block text-[10px] font-medium text-[#64748B] sm:hidden">Cost ₹</label>
+                  <input
+                    type="number"
+                    step="0.01"
+                    min={0}
+                    placeholder="Cost ₹"
+                    value={it.unit_cost}
+                    onChange={(e) =>
+                      setPoForm((p) => ({
+                        ...p,
+                        items: p.items.map((r, i) => (i === idx ? { ...r, unit_cost: Number(e.target.value) } : r)),
+                      }))
+                    }
+                    className="w-full rounded-lg border border-[#E2E8F0] bg-white px-2 py-1.5 text-xs font-mono"
+                  />
+                </div>
+                <div className="col-span-1 sm:col-span-2">
+                  <label className="mb-1 block text-[10px] font-medium text-[#64748B] sm:hidden">GST%</label>
+                  <input
+                    type="number"
+                    min={0}
+                    max={28}
+                    placeholder="GST%"
+                    value={it.gst_rate}
+                    onChange={(e) =>
+                      setPoForm((p) => ({
+                        ...p,
+                        items: p.items.map((r, i) => (i === idx ? { ...r, gst_rate: Number(e.target.value) } : r)),
+                      }))
+                    }
+                    className="w-full rounded-lg border border-[#E2E8F0] bg-white px-2 py-1.5 text-xs font-mono"
+                  />
+                </div>
               </div>
             ))}
           </div>
@@ -510,7 +600,7 @@ export const SuppliersPurchasesModule: React.FC<SuppliersPurchasesProps> = ({
               {((receivePo['items'] as Array<Record<string, unknown>>) ?? []).map((it) => {
                 const remaining = Math.max(0, Number(it['quantity_ordered']) - Number(it['quantity_received']));
                 return (
-                  <div key={String(it['id'])} className="flex items-center justify-between gap-3 rounded-lg border border-[#E2E8F0] p-3 text-xs">
+                  <div key={String(it['id'])} className="flex flex-col gap-2 rounded-lg border border-[#E2E8F0] p-3 text-xs sm:flex-row sm:items-center sm:justify-between sm:gap-3">
                     <div>
                       <p className="font-semibold text-[#102A43]">{String(it['product_name'])}</p>
                       <p className="text-[#64748B]">Ordered: {String(it['quantity_ordered'])} · Already Received: {String(it['quantity_received'])}</p>
@@ -521,7 +611,7 @@ export const SuppliersPurchasesModule: React.FC<SuppliersPurchasesProps> = ({
                       max={remaining}
                       value={receiveQtys[Number(it['id'])] ?? 0}
                       onChange={(e) => setReceiveQtys((p) => ({ ...p, [Number(it['id'])]: Number(e.target.value) }))}
-                      className="w-24 rounded-lg border border-[#E2E8F0] px-2.5 py-1.5 font-mono text-sm"
+                      className="w-full rounded-lg border border-[#E2E8F0] px-2.5 py-1.5 font-mono text-sm sm:w-24"
                     />
                   </div>
                 );

@@ -22,7 +22,7 @@ export const DeccanLogo: React.FC<DeccanLogoProps> = ({
   const symbol = (
     <svg
       viewBox="0 0 120 110"
-      className={compact ? 'h-9 w-10 shrink-0' : 'h-11 w-12 shrink-0'}
+      className={compact ? 'h-8 w-9 shrink-0 sm:h-9 sm:w-10' : 'h-11 w-12 shrink-0'}
       fill="none"
       aria-hidden="true"
     >
@@ -65,17 +65,17 @@ export const DeccanLogo: React.FC<DeccanLogoProps> = ({
   }
 
   return (
-    <span className={`inline-flex items-center gap-3 select-none ${className}`}>
+    <span className={`inline-flex items-center select-none ${compact ? 'gap-2 sm:gap-3' : 'gap-3'} ${className}`}>
       {symbol}
       <span className="flex flex-col leading-none">
         <span
-          className={`font-heading font-extrabold tracking-tight ${compact ? 'text-lg' : 'text-xl'}`}
+          className={`font-heading font-extrabold tracking-tight ${compact ? 'text-base sm:text-lg' : 'text-xl'}`}
           style={{ color: mainColor }}
         >
           DECCAN
         </span>
         <span
-          className={`font-heading font-semibold tracking-[0.28em] ${compact ? 'text-[10px]' : 'text-[11px]'} mt-0.5`}
+          className={`font-heading font-semibold ${compact ? 'text-[9px] tracking-[0.2em] sm:text-[10px] sm:tracking-[0.28em]' : 'text-[11px] tracking-[0.28em]'} mt-0.5`}
           style={{ color: accentColor }}
         >
           ENTERPRISES

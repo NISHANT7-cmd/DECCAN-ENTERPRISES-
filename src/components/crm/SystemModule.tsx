@@ -166,12 +166,12 @@ export const SystemModule: React.FC<SystemModuleProps> = ({
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="font-heading text-2xl font-bold text-[#102A43]">System Administration & Settings</h1>
-          <p className="text-sm text-[#64748B]">Manage business configuration, website CMS, role-based staff access, and audit logs.</p>
+          <h1 className="font-heading text-xl font-bold text-[#102A43] sm:text-2xl">System Administration & Settings</h1>
+          <p className="text-xs text-[#64748B] sm:text-sm">Manage business configuration, website CMS, role-based staff access, and audit logs.</p>
         </div>
-        <div className="flex flex-wrap rounded-lg border border-[#E2E8F0] bg-white p-1">
+        <div className="scrollbar-transparent flex w-full max-w-full overflow-x-auto whitespace-nowrap rounded-lg border border-[#E2E8F0] bg-white p-1 sm:w-auto">
           {([
             ['settings', 'Business Settings'],
             ['website', 'Website CMS'],
@@ -182,7 +182,7 @@ export const SystemModule: React.FC<SystemModuleProps> = ({
               key={key}
               type="button"
               onClick={() => setTab(key)}
-              className={`rounded-md px-3 py-1.5 text-xs font-semibold ${
+              className={`min-h-[36px] shrink-0 rounded-md px-3 py-1.5 text-xs font-semibold ${
                 tab === key ? 'bg-[#005EB8] text-white' : 'text-[#64748B]'
               }`}
             >
@@ -195,8 +195,8 @@ export const SystemModule: React.FC<SystemModuleProps> = ({
       {loading ? (
         <LoadingPanel label="Loading system configuration..." />
       ) : tab === 'settings' ? (
-        <div className="grid gap-6 lg:grid-cols-12">
-          <form onSubmit={saveBusiness} className="space-y-4 rounded-xl border border-[#E2E8F0] bg-white p-6 lg:col-span-8">
+        <div className="grid gap-5 lg:grid-cols-12 lg:gap-6">
+          <form onSubmit={saveBusiness} className="space-y-4 rounded-xl border border-[#E2E8F0] bg-white p-4 sm:p-6 lg:col-span-8">
             <h2 className="font-heading text-base font-semibold text-[#102A43]">Business Profile, GSTIN & Banking</h2>
             <div className="grid gap-4 sm:grid-cols-2">
               <div><label className="mb-1 block text-xs font-medium">Company Name</label><input type="text" value={biz['company_name'] ?? ''} onChange={(e) => setBiz((p) => ({ ...p, company_name: e.target.value }))} className="w-full rounded-lg border border-[#E2E8F0] px-3 py-2 text-sm" /></div>
@@ -221,22 +221,22 @@ export const SystemModule: React.FC<SystemModuleProps> = ({
               <label className="mb-1 block text-xs font-medium">Default Quotation & Invoice Terms</label>
               <textarea rows={3} value={biz['terms_and_conditions'] ?? ''} onChange={(e) => setBiz((p) => ({ ...p, terms_and_conditions: e.target.value }))} className="w-full rounded-lg border border-[#E2E8F0] px-3 py-2 text-sm" />
             </div>
-            <button type="submit" className="rounded-lg bg-[#005EB8] px-5 py-2.5 text-sm font-semibold text-white">Save Business Settings</button>
+            <button type="submit" className="min-h-[44px] w-full rounded-lg bg-[#005EB8] px-5 py-2.5 text-sm font-semibold text-white sm:w-auto">Save Business Settings</button>
           </form>
 
-          <div className="space-y-6 lg:col-span-4">
-            <form onSubmit={handleChangeOwnPassword} className="space-y-3 rounded-xl border border-[#E2E8F0] bg-white p-5">
+          <div className="space-y-5 lg:col-span-4 lg:space-y-6">
+            <form onSubmit={handleChangeOwnPassword} className="space-y-3 rounded-xl border border-[#E2E8F0] bg-white p-4 sm:p-5">
               <div className="flex items-center gap-2 font-heading text-sm font-semibold text-[#102A43]">
                 <KeyRound className="h-4 w-4 text-[#005EB8]" /> Update Your Password
               </div>
               <input type="password" required placeholder="Current Password" value={passForm.current_password} onChange={(e) => setPassForm((p) => ({ ...p, current_password: e.target.value }))} className="w-full rounded-lg border border-[#E2E8F0] px-3 py-2 text-sm" />
               <input type="password" required minLength={8} placeholder="New Password (8+ chars)" value={passForm.new_password} onChange={(e) => setPassForm((p) => ({ ...p, new_password: e.target.value }))} className="w-full rounded-lg border border-[#E2E8F0] px-3 py-2 text-sm" />
-              <button type="submit" className="w-full rounded-lg bg-[#102A43] py-2 text-xs font-semibold text-white">Update Password</button>
+              <button type="submit" className="min-h-[40px] w-full rounded-lg bg-[#102A43] py-2 text-xs font-semibold text-white">Update Password</button>
             </form>
 
             {currentUser.role_key === 'owner' && (
               <>
-                <form onSubmit={handleSaveCrmAccess} className="space-y-3 rounded-xl border border-[#E2E8F0] bg-white p-5">
+                <form onSubmit={handleSaveCrmAccess} className="space-y-3 rounded-xl border border-[#E2E8F0] bg-white p-4 sm:p-5">
                   <div className="flex items-center gap-2 font-heading text-sm font-semibold text-[#102A43]">
                     <Link2 className="h-4 w-4 text-[#005EB8]" /> CRM Bypass Link & Access Pass
                   </div>
@@ -248,7 +248,7 @@ export const SystemModule: React.FC<SystemModuleProps> = ({
                     <button
                       type="button"
                       onClick={handleCopyBypassLink}
-                      className="inline-flex shrink-0 items-center gap-1 text-xs font-semibold text-[#102A43] hover:text-[#005EB8]"
+                      className="inline-flex min-h-[32px] shrink-0 items-center gap-1 text-xs font-semibold text-[#102A43] hover:text-[#005EB8]"
                     >
                       {copiedBypass ? <Check className="h-3.5 w-3.5 text-[#22C55E]" /> : <Copy className="h-3.5 w-3.5" />}
                       {copiedBypass ? 'Copied' : 'Copy Link'}
@@ -276,17 +276,17 @@ export const SystemModule: React.FC<SystemModuleProps> = ({
                       className="w-full rounded-lg border border-[#E2E8F0] px-3 py-2 text-sm"
                     />
                   </div>
-                  <button type="submit" className="w-full rounded-lg bg-[#005EB8] py-2 text-xs font-semibold text-white">
+                  <button type="submit" className="min-h-[40px] w-full rounded-lg bg-[#005EB8] py-2 text-xs font-semibold text-white">
                     Save Access Passes
                   </button>
                 </form>
 
-                <div className="rounded-xl border border-[#E2E8F0] bg-white p-5">
+                <div className="rounded-xl border border-[#E2E8F0] bg-white p-4 sm:p-5">
                   <div className="flex items-center gap-2 font-heading text-sm font-semibold text-[#102A43]">
                     <Shield className="h-4 w-4 text-[#005EB8]" /> Authorized Data Backup
                   </div>
                   <p className="mt-1 text-xs text-[#64748B]">Export a complete JSON snapshot of customers, catalog, orders, invoices, and ledgers.</p>
-                  <button type="button" onClick={handleAuthorizedExport} className="mt-3 inline-flex w-full items-center justify-center gap-2 rounded-lg border border-[#E2E8F0] py-2 text-xs font-semibold text-[#005EB8] hover:bg-[#F8FBFD]">
+                  <button type="button" onClick={handleAuthorizedExport} className="mt-3 inline-flex min-h-[40px] w-full items-center justify-center gap-2 rounded-lg border border-[#E2E8F0] py-2 text-xs font-semibold text-[#005EB8] hover:bg-[#F8FBFD]">
                     <Download className="h-4 w-4" /> Download Owner Backup
                   </button>
                 </div>
@@ -295,7 +295,7 @@ export const SystemModule: React.FC<SystemModuleProps> = ({
           </div>
         </div>
       ) : tab === 'website' ? (
-        <form onSubmit={saveWebsite} className="space-y-4 rounded-xl border border-[#E2E8F0] bg-white p-6">
+        <form onSubmit={saveWebsite} className="space-y-4 rounded-xl border border-[#E2E8F0] bg-white p-4 sm:p-6">
           <h2 className="font-heading text-base font-semibold text-[#102A43]">Public Website Content Manager</h2>
           <div className="grid gap-4 sm:grid-cols-2">
             <div><label className="mb-1 block text-xs font-medium">Hero Headline</label><input type="text" value={String(web['hero_headline'] ?? '')} onChange={(e) => setWeb((p) => ({ ...p, hero_headline: e.target.value }))} className="w-full rounded-lg border border-[#E2E8F0] px-3 py-2 text-sm" /></div>
@@ -308,77 +308,144 @@ export const SystemModule: React.FC<SystemModuleProps> = ({
             <div><label className="mb-1 block text-xs font-medium">Vision</label><input type="text" value={String(web['vision'] ?? '')} onChange={(e) => setWeb((p) => ({ ...p, vision: e.target.value }))} className="w-full rounded-lg border border-[#E2E8F0] px-3 py-2 text-sm" /></div>
             <div><label className="mb-1 block text-xs font-medium">Values</label><input type="text" value={String(web['values'] ?? '')} onChange={(e) => setWeb((p) => ({ ...p, values: e.target.value }))} className="w-full rounded-lg border border-[#E2E8F0] px-3 py-2 text-sm" /></div>
           </div>
-          <button type="submit" className="rounded-lg bg-[#005EB8] px-5 py-2.5 text-sm font-semibold text-white">Save Website Content</button>
+          <button type="submit" className="min-h-[44px] w-full rounded-lg bg-[#005EB8] px-5 py-2.5 text-sm font-semibold text-white sm:w-auto">Save Website Content</button>
         </form>
       ) : tab === 'staff' ? (
         <div className="space-y-4">
           <div className="flex justify-end">
-            <button type="button" onClick={() => setStaffModalOpen(true)} className="inline-flex items-center gap-2 rounded-lg bg-[#005EB8] px-4 py-2 text-sm font-semibold text-white">
+            <button type="button" onClick={() => setStaffModalOpen(true)} className="inline-flex min-h-[40px] w-full items-center justify-center gap-2 rounded-lg bg-[#005EB8] px-4 py-2 text-sm font-semibold text-white sm:w-auto">
               <Plus className="h-4 w-4" /> Add Staff Member
             </button>
           </div>
-          <div className="overflow-hidden rounded-xl border border-[#E2E8F0] bg-white">
-            <table className="w-full text-left text-sm">
-              <thead className="border-b border-[#E2E8F0] bg-[#F8FBFD] text-xs font-semibold text-[#64748B]">
-                <tr><th className="px-4 py-3">User</th><th className="px-4 py-3">Role</th><th className="px-4 py-3">Status</th><th className="px-4 py-3">Last Login</th><th className="px-4 py-3 text-right">Actions</th></tr>
-              </thead>
-              <tbody className="divide-y divide-[#E2E8F0]">
-                {staffData.users.map((u) => (
-                  <tr key={String(u['id'])}>
-                    <td className="px-4 py-3">
-                      <div className="font-semibold text-[#102A43]">{String(u['full_name'])}</div>
-                      <div className="text-xs text-[#64748B]">{String(u['email'])}</div>
-                    </td>
-                    <td className="px-4 py-3 text-xs font-semibold uppercase text-[#005EB8]">{String(u['role_key']).replace('_', ' ')}</td>
-                    <td className="px-4 py-3"><StatusLabel status={u['is_active'] ? 'Active' : 'Archived'} /></td>
-                    <td className="px-4 py-3 font-mono text-xs text-[#64748B]">{u['last_login_at'] ? String(u['last_login_at']).slice(0, 16) : '—'}</td>
-                    <td className="px-4 py-3 text-right">
-                      <div className="inline-flex gap-2">
-                        <button type="button" onClick={() => handleIssueResetCode(Number(u['id']), String(u['email']))} className="rounded border border-[#E2E8F0] px-2.5 py-1 text-xs font-medium">
-                          Reset Code
-                        </button>
-                        {u['role_key'] !== 'owner' && (
-                          <button
-                            type="button"
-                            onClick={async () => {
-                              await adminFetch(`/api/admin/staff/${String(u['id'])}`, {
-                                method: 'PATCH',
-                                body: JSON.stringify({ is_active: !u['is_active'] }),
-                              });
-                              loadTab();
-                            }}
-                            className="rounded border border-[#E2E8F0] px-2.5 py-1 text-xs font-medium"
-                          >
-                            {u['is_active'] ? 'Deactivate' : 'Activate'}
+          {/* Mobile Staff Cards */}
+          <div className="space-y-3 md:hidden">
+            {staffData.users.map((u) => (
+              <div key={String(u['id'])} className="rounded-xl border border-[#E2E8F0] bg-white p-4">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-semibold text-[#102A43]">{String(u['full_name'])}</p>
+                    <p className="truncate text-xs text-[#64748B]">{String(u['email'])}</p>
+                    <p className="mt-1 text-[11px] font-semibold uppercase text-[#005EB8]">
+                      {String(u['role_key']).replace('_', ' ')}
+                    </p>
+                  </div>
+                  <StatusLabel status={u['is_active'] ? 'Active' : 'Archived'} />
+                </div>
+                <p className="mt-2 font-mono text-[11px] text-[#64748B]">
+                  Last login: {u['last_login_at'] ? String(u['last_login_at']).slice(0, 16) : '—'}
+                </p>
+                <div className="mt-3 flex flex-wrap gap-2 border-t border-[#E2E8F0] pt-3">
+                  <button
+                    type="button"
+                    onClick={() => handleIssueResetCode(Number(u['id']), String(u['email']))}
+                    className="min-h-[38px] flex-1 rounded-lg border border-[#E2E8F0] px-3 py-1.5 text-xs font-medium text-[#102A43]"
+                  >
+                    Reset Code
+                  </button>
+                  {u['role_key'] !== 'owner' && (
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        await adminFetch(`/api/admin/staff/${String(u['id'])}`, {
+                          method: 'PATCH',
+                          body: JSON.stringify({ is_active: !u['is_active'] }),
+                        });
+                        loadTab();
+                      }}
+                      className="min-h-[38px] flex-1 rounded-lg border border-[#E2E8F0] px-3 py-1.5 text-xs font-medium text-[#102A43]"
+                    >
+                      {u['is_active'] ? 'Deactivate' : 'Activate'}
+                    </button>
+                  )}
+                </div>
+              </div>
+            ))}
+          </div>
+          {/* Desktop Staff Table */}
+          <div className="hidden overflow-hidden rounded-xl border border-[#E2E8F0] bg-white md:block">
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-sm">
+                <thead className="border-b border-[#E2E8F0] bg-[#F8FBFD] text-xs font-semibold text-[#64748B]">
+                  <tr><th className="px-4 py-3">User</th><th className="px-4 py-3">Role</th><th className="px-4 py-3">Status</th><th className="px-4 py-3">Last Login</th><th className="px-4 py-3 text-right">Actions</th></tr>
+                </thead>
+                <tbody className="divide-y divide-[#E2E8F0]">
+                  {staffData.users.map((u) => (
+                    <tr key={String(u['id'])}>
+                      <td className="px-4 py-3">
+                        <div className="font-semibold text-[#102A43]">{String(u['full_name'])}</div>
+                        <div className="text-xs text-[#64748B]">{String(u['email'])}</div>
+                      </td>
+                      <td className="px-4 py-3 text-xs font-semibold uppercase text-[#005EB8]">{String(u['role_key']).replace('_', ' ')}</td>
+                      <td className="px-4 py-3"><StatusLabel status={u['is_active'] ? 'Active' : 'Archived'} /></td>
+                      <td className="px-4 py-3 font-mono text-xs text-[#64748B]">{u['last_login_at'] ? String(u['last_login_at']).slice(0, 16) : '—'}</td>
+                      <td className="px-4 py-3 text-right">
+                        <div className="inline-flex gap-2">
+                          <button type="button" onClick={() => handleIssueResetCode(Number(u['id']), String(u['email']))} className="rounded border border-[#E2E8F0] px-2.5 py-1 text-xs font-medium">
+                            Reset Code
                           </button>
-                        )}
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+                          {u['role_key'] !== 'owner' && (
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                await adminFetch(`/api/admin/staff/${String(u['id'])}`, {
+                                  method: 'PATCH',
+                                  body: JSON.stringify({ is_active: !u['is_active'] }),
+                                });
+                                loadTab();
+                              }}
+                              className="rounded border border-[#E2E8F0] px-2.5 py-1 text-xs font-medium"
+                            >
+                              {u['is_active'] ? 'Deactivate' : 'Activate'}
+                            </button>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           </div>
         </div>
       ) : (
-        <div className="overflow-hidden rounded-xl border border-[#E2E8F0] bg-white">
-          <table className="w-full text-left text-xs">
-            <thead className="border-b border-[#E2E8F0] bg-[#F8FBFD] font-semibold text-[#64748B]">
-              <tr><th className="px-4 py-3">Timestamp</th><th className="px-4 py-3">User</th><th className="px-4 py-3">Action</th><th className="px-4 py-3">Entity</th><th className="px-4 py-3">Details</th></tr>
-            </thead>
-            <tbody className="divide-y divide-[#E2E8F0]">
-              {logs.map((l) => (
-                <tr key={String(l['id'])}>
-                  <td className="px-4 py-2.5 font-mono text-[#64748B]">{String(l['created_at'])}</td>
-                  <td className="px-4 py-2.5 font-medium text-[#102A43]">{String(l['user_email'] || 'System')}</td>
-                  <td className="px-4 py-2.5 font-mono font-semibold text-[#005EB8]">{String(l['action'])}</td>
-                  <td className="px-4 py-2.5 text-[#64748B]">{String(l['entity_type'])} #{String(l['entity_id'])}</td>
-                  <td className="px-4 py-2.5 text-[#64748B]">{String(l['details'])}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <>
+          {/* Mobile Audit Log Cards */}
+          <div className="space-y-2.5 md:hidden">
+            {logs.map((l) => (
+              <div key={String(l['id'])} className="rounded-xl border border-[#E2E8F0] bg-white p-3.5 text-xs">
+                <div className="flex items-start justify-between gap-2">
+                  <span className="font-mono font-semibold text-[#005EB8]">{String(l['action'])}</span>
+                  <span className="shrink-0 font-mono text-[11px] text-[#64748B]">{String(l['created_at'])}</span>
+                </div>
+                <p className="mt-1 font-medium text-[#102A43]">
+                  {String(l['user_email'] || 'System')} · <span className="text-[#64748B]">{String(l['entity_type'])} #{String(l['entity_id'])}</span>
+                </p>
+                {l['details'] ? <p className="mt-1 text-[#64748B]">{String(l['details'])}</p> : null}
+              </div>
+            ))}
+          </div>
+          {/* Desktop Audit Log Table */}
+          <div className="hidden overflow-hidden rounded-xl border border-[#E2E8F0] bg-white md:block">
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <thead className="border-b border-[#E2E8F0] bg-[#F8FBFD] font-semibold text-[#64748B]">
+                  <tr><th className="px-4 py-3">Timestamp</th><th className="px-4 py-3">User</th><th className="px-4 py-3">Action</th><th className="px-4 py-3">Entity</th><th className="px-4 py-3">Details</th></tr>
+                </thead>
+                <tbody className="divide-y divide-[#E2E8F0]">
+                  {logs.map((l) => (
+                    <tr key={String(l['id'])}>
+                      <td className="px-4 py-2.5 font-mono text-[#64748B]">{String(l['created_at'])}</td>
+                      <td className="px-4 py-2.5 font-medium text-[#102A43]">{String(l['user_email'] || 'System')}</td>
+                      <td className="px-4 py-2.5 font-mono font-semibold text-[#005EB8]">{String(l['action'])}</td>
+                      <td className="px-4 py-2.5 text-[#64748B]">{String(l['entity_type'])} #{String(l['entity_id'])}</td>
+                      <td className="px-4 py-2.5 text-[#64748B]">{String(l['details'])}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </>
       )}
 
       <Modal open={staffModalOpen} onClose={() => setStaffModalOpen(false)} title="Create Staff Account" maxWidth="max-w-md">
@@ -397,9 +464,9 @@ export const SystemModule: React.FC<SystemModuleProps> = ({
             </select>
           </div>
           <div><label className="mb-1 block text-xs font-medium">Initial Password (8+ chars) *</label><input type="password" required minLength={8} value={staffForm.password} onChange={(e) => setStaffForm((p) => ({ ...p, password: e.target.value }))} className="w-full rounded-lg border border-[#E2E8F0] px-3 py-2 text-sm" /></div>
-          <div className="flex justify-end gap-2">
-            <button type="button" onClick={() => setStaffModalOpen(false)} className="rounded-lg border border-[#E2E8F0] px-4 py-2 text-sm">Cancel</button>
-            <button type="submit" className="rounded-lg bg-[#005EB8] px-4 py-2 text-sm font-semibold text-white">Create Staff</button>
+          <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+            <button type="button" onClick={() => setStaffModalOpen(false)} className="min-h-[42px] rounded-lg border border-[#E2E8F0] px-4 py-2 text-sm sm:min-h-0">Cancel</button>
+            <button type="submit" className="min-h-[42px] rounded-lg bg-[#005EB8] px-4 py-2 text-sm font-semibold text-white sm:min-h-0">Create Staff</button>
           </div>
         </form>
       </Modal>

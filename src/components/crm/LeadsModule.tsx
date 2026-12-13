@@ -210,19 +210,19 @@ export const LeadsModule: React.FC<LeadsModuleProps> = ({ onNotify, onCreateQuot
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-4">
+      <div className="flex flex-wrap items-center justify-between gap-3 sm:gap-4">
         <div>
-          <h1 className="font-heading text-2xl font-bold text-[#102A43]">Lead Management CRM</h1>
-          <p className="text-sm text-[#64748B]">
+          <h1 className="font-heading text-xl font-bold text-[#102A43] sm:text-2xl">Lead Management CRM</h1>
+          <p className="text-xs sm:text-sm text-[#64748B]">
             Track website enquiries, calls, and WhatsApp leads from initial contact to customer conversion.
           </p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex w-full flex-wrap items-center justify-between gap-2 sm:w-auto sm:justify-end">
           <div className="flex rounded-lg border border-[#E2E8F0] bg-white p-1">
             <button
               type="button"
               onClick={() => setView('table')}
-              className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium ${
+              className={`inline-flex min-h-[36px] items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium ${
                 view === 'table' ? 'bg-[#005EB8] text-white' : 'text-[#64748B]'
               }`}
             >
@@ -232,7 +232,7 @@ export const LeadsModule: React.FC<LeadsModuleProps> = ({ onNotify, onCreateQuot
             <button
               type="button"
               onClick={() => setView('kanban')}
-              className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium ${
+              className={`inline-flex min-h-[36px] items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium ${
                 view === 'kanban' ? 'bg-[#005EB8] text-white' : 'text-[#64748B]'
               }`}
             >
@@ -243,7 +243,7 @@ export const LeadsModule: React.FC<LeadsModuleProps> = ({ onNotify, onCreateQuot
           <button
             type="button"
             onClick={() => setAddOpen(true)}
-            className="inline-flex items-center gap-2 rounded-lg bg-[#005EB8] px-4 py-2 text-sm font-semibold text-white hover:bg-[#004c96]"
+            className="inline-flex min-h-[40px] items-center gap-2 rounded-lg bg-[#005EB8] px-4 py-2 text-sm font-semibold text-white hover:bg-[#004c96]"
           >
             <Plus className="h-4 w-4" />
             Add Lead
@@ -252,8 +252,8 @@ export const LeadsModule: React.FC<LeadsModuleProps> = ({ onNotify, onCreateQuot
       </div>
 
       {/* Search & Filters */}
-      <div className="flex flex-wrap gap-3 rounded-xl border border-[#E2E8F0] bg-white p-4">
-        <div className="relative flex-1 min-w-[220px]">
+      <div className="flex flex-col gap-2.5 rounded-xl border border-[#E2E8F0] bg-white p-3.5 sm:flex-row sm:flex-wrap sm:gap-3 sm:p-4">
+        <div className="relative flex-1 min-w-0 sm:min-w-[220px]">
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#94A3B8]" />
           <input
             type="search"
@@ -266,36 +266,38 @@ export const LeadsModule: React.FC<LeadsModuleProps> = ({ onNotify, onCreateQuot
             className="w-full rounded-lg border border-[#E2E8F0] py-2 pl-9 pr-3 text-sm focus:border-[#005EB8] focus:outline-none"
           />
         </div>
-        <select
-          value={statusFilter}
-          onChange={(e) => {
-            setPage(1);
-            setStatusFilter(e.target.value);
-          }}
-          className="rounded-lg border border-[#E2E8F0] bg-white px-3 py-2 text-sm text-[#102A43]"
-        >
-          <option value="">All Stages</option>
-          {PIPELINE_STAGES.map((st) => (
-            <option key={st} value={st}>
-              {st}
-            </option>
-          ))}
-        </select>
-        <select
-          value={sourceFilter}
-          onChange={(e) => {
-            setPage(1);
-            setSourceFilter(e.target.value);
-          }}
-          className="rounded-lg border border-[#E2E8F0] bg-white px-3 py-2 text-sm text-[#102A43]"
-        >
-          <option value="">All Sources</option>
-          {LEAD_SOURCES.map((src) => (
-            <option key={src} value={src}>
-              {src}
-            </option>
-          ))}
-        </select>
+        <div className="grid grid-cols-2 gap-2.5 sm:flex sm:gap-3">
+          <select
+            value={statusFilter}
+            onChange={(e) => {
+              setPage(1);
+              setStatusFilter(e.target.value);
+            }}
+            className="w-full rounded-lg border border-[#E2E8F0] bg-white px-3 py-2 text-sm text-[#102A43] sm:w-auto"
+          >
+            <option value="">All Stages</option>
+            {PIPELINE_STAGES.map((st) => (
+              <option key={st} value={st}>
+                {st}
+              </option>
+            ))}
+          </select>
+          <select
+            value={sourceFilter}
+            onChange={(e) => {
+              setPage(1);
+              setSourceFilter(e.target.value);
+            }}
+            className="w-full rounded-lg border border-[#E2E8F0] bg-white px-3 py-2 text-sm text-[#102A43] sm:w-auto"
+          >
+            <option value="">All Sources</option>
+            {LEAD_SOURCES.map((src) => (
+              <option key={src} value={src}>
+                {src}
+              </option>
+            ))}
+          </select>
+        </div>
       </div>
 
       {loading ? (
@@ -316,11 +318,11 @@ export const LeadsModule: React.FC<LeadsModuleProps> = ({ onNotify, onCreateQuot
           }
         />
       ) : view === 'kanban' ? (
-        <div className="flex gap-4 overflow-x-auto pb-4">
+        <div className="scrollbar-transparent -mx-3.5 flex gap-3 overflow-x-auto px-3.5 pb-4 sm:mx-0 sm:gap-4 sm:px-0">
           {PIPELINE_STAGES.map((stage) => {
             const stageLeads = leads.filter((l) => l.status === stage);
             return (
-              <div key={stage} className="w-72 shrink-0 rounded-xl border border-[#E2E8F0] bg-white p-3">
+              <div key={stage} className="w-[82vw] max-w-[300px] sm:w-72 shrink-0 rounded-xl border border-[#E2E8F0] bg-white p-3">
                 <div className="mb-3 flex items-center justify-between border-b border-[#E2E8F0] pb-2">
                   <h3 className="font-heading text-xs font-bold uppercase tracking-wider text-[#102A43]">{stage}</h3>
                   <span className="font-mono text-xs font-semibold text-[#64748B] tabular-nums">{stageLeads.length}</span>
@@ -348,7 +350,72 @@ export const LeadsModule: React.FC<LeadsModuleProps> = ({ onNotify, onCreateQuot
         </div>
       ) : (
         <div className="overflow-hidden rounded-xl border border-[#E2E8F0] bg-white">
-          <div className="overflow-x-auto">
+          {/* Mobile Card List */}
+          <div className="divide-y divide-[#E2E8F0] md:hidden">
+            {leads.map((lead) => (
+              <div key={lead.id} className="space-y-2.5 p-4">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <span className="font-mono text-[11px] font-semibold text-[#005EB8]">{lead.lead_code}</span>
+                    <button
+                      type="button"
+                      onClick={() => openLeadDetail(lead.id)}
+                      className="mt-0.5 block text-left font-heading text-base font-semibold text-[#102A43]"
+                    >
+                      {lead.customer_name}
+                    </button>
+                    <p className="text-xs text-[#64748B]">
+                      {lead.organization_name ? `${lead.organization_name} · ` : ''}
+                      {lead.phone}
+                    </p>
+                  </div>
+                  <StatusLabel status={lead.status} />
+                </div>
+                {(lead.interested_products || lead.quantity_required) && (
+                  <p className="text-xs text-[#102A43]">
+                    {lead.interested_products || '—'}
+                    {lead.quantity_required ? ` · Qty: ${lead.quantity_required}` : ''}
+                  </p>
+                )}
+                <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#64748B]">
+                  <span>{lead.source}</span>
+                  <span>Follow-up: {lead.follow_up_date ? formatDate(lead.follow_up_date) : '—'}</span>
+                </div>
+                <div className="flex flex-wrap items-center gap-2 pt-1">
+                  <select
+                    value={lead.status}
+                    onChange={(e) => handleStatusChange(lead.id, e.target.value as Lead['status'])}
+                    className="min-h-[38px] flex-1 rounded-lg border border-[#E2E8F0] bg-[#F8FBFD] px-2.5 py-1.5 text-xs font-medium text-[#102A43]"
+                  >
+                    {PIPELINE_STAGES.map((st) => (
+                      <option key={st} value={st}>
+                        {st}
+                      </option>
+                    ))}
+                  </select>
+                  <button
+                    type="button"
+                    onClick={() => openLeadDetail(lead.id)}
+                    className="min-h-[38px] rounded-lg border border-[#E2E8F0] px-3 py-1.5 text-xs font-medium text-[#102A43]"
+                  >
+                    Manage
+                  </button>
+                  {!lead.converted_customer_id && (
+                    <button
+                      type="button"
+                      onClick={() => handleConvertToCustomer(lead.id)}
+                      className="min-h-[38px] rounded-lg bg-[#005EB8] px-3 py-1.5 text-xs font-semibold text-white"
+                    >
+                      Convert
+                    </button>
+                  )}
+                </div>
+              </div>
+            ))}
+          </div>
+
+          {/* Tablet & Desktop Table */}
+          <div className="hidden overflow-x-auto md:block">
             <table className="w-full text-left text-sm">
               <thead className="border-b border-[#E2E8F0] bg-[#F8FBFD] text-xs font-semibold text-[#64748B]">
                 <tr>
@@ -425,14 +492,14 @@ export const LeadsModule: React.FC<LeadsModuleProps> = ({ onNotify, onCreateQuot
             </table>
           </div>
           {total > 25 && (
-            <div className="flex items-center justify-between border-t border-[#E2E8F0] px-4 py-3 text-xs text-[#64748B]">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#E2E8F0] px-4 py-3 text-xs text-[#64748B]">
               <span>Showing page {page} of {Math.ceil(total / 25)} ({total} leads)</span>
               <div className="flex gap-2">
                 <button
                   type="button"
                   disabled={page === 1}
                   onClick={() => setPage((p) => p - 1)}
-                  className="rounded border border-[#E2E8F0] px-3 py-1 disabled:opacity-40"
+                  className="min-h-[36px] rounded border border-[#E2E8F0] px-3 py-1 disabled:opacity-40"
                 >
                   Previous
                 </button>
@@ -440,7 +507,7 @@ export const LeadsModule: React.FC<LeadsModuleProps> = ({ onNotify, onCreateQuot
                   type="button"
                   disabled={page * 25 >= total}
                   onClick={() => setPage((p) => p + 1)}
-                  className="rounded border border-[#E2E8F0] px-3 py-1 disabled:opacity-40"
+                  className="min-h-[36px] rounded border border-[#E2E8F0] px-3 py-1 disabled:opacity-40"
                 >
                   Next
                 </button>
@@ -666,25 +733,25 @@ export const LeadsModule: React.FC<LeadsModuleProps> = ({ onNotify, onCreateQuot
                 <h4 className="font-heading text-xs font-semibold uppercase tracking-wider text-[#64748B]">
                   Schedule Follow-up
                 </h4>
-                <div className="flex gap-2">
+                <div className="flex flex-col gap-2 sm:flex-row">
                   <input
                     type="date"
                     required
                     value={followupDate}
                     onChange={(e) => setFollowupDate(e.target.value)}
-                    className="rounded-lg border border-[#E2E8F0] px-2.5 py-1.5 text-sm"
+                    className="w-full rounded-lg border border-[#E2E8F0] px-2.5 py-1.5 text-sm sm:w-auto"
                   />
                   <input
                     type="text"
                     value={followupNote}
                     onChange={(e) => setFollowupNote(e.target.value)}
                     placeholder="Reminder note"
-                    className="flex-1 rounded-lg border border-[#E2E8F0] px-2.5 py-1.5 text-sm"
+                    className="w-full flex-1 rounded-lg border border-[#E2E8F0] px-2.5 py-1.5 text-sm"
                   />
                 </div>
                 <button
                   type="submit"
-                  className="inline-flex items-center gap-1.5 rounded-lg bg-[#005EB8] px-3 py-1.5 text-xs font-semibold text-white"
+                  className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg bg-[#005EB8] px-3 py-1.5 text-xs font-semibold text-white"
                 >
                   <Calendar className="h-3.5 w-3.5" />
                   Schedule Follow-up

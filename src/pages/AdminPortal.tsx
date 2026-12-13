@@ -259,10 +259,20 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
   const activeNav = visibleNavItems.find((i) => i.key === activeModule) ?? visibleNavItems[0];
   const currentKey = activeNav?.key ?? 'notifications';
 
-  const renderSidebarContent = (collapsed: boolean) => (
+  const renderSidebarContent = (collapsed: boolean, onCloseDrawer?: () => void) => (
     <div className="flex h-full flex-col bg-[#102A43] text-white">
-      <div className="flex items-center justify-between border-b border-white/10 px-4 py-4">
+      <div className="flex items-center justify-between border-b border-white/10 px-4 py-3.5 sm:py-4">
         {!collapsed ? <DeccanLogo variant="white" compact /> : <DeccanLogo variant="icon" compact />}
+        {onCloseDrawer && (
+          <button
+            type="button"
+            onClick={onCloseDrawer}
+            className="flex h-10 w-10 items-center justify-center rounded-lg text-slate-300 hover:bg-white/10 hover:text-white"
+            aria-label="Close navigation"
+          >
+            <X className="h-5 w-5" />
+          </button>
+        )}
       </div>
 
       {!collapsed && (
@@ -274,7 +284,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
               value={moduleJumpQuery}
               onChange={(e) => setModuleJumpQuery(e.target.value)}
               placeholder="Jump to module..."
-              className="w-full rounded-lg border border-white/10 bg-white/5 py-1.5 pl-8 pr-2.5 text-xs text-white placeholder:text-slate-400 focus:border-[#00B4DB] focus:outline-none"
+              className="w-full rounded-lg border border-white/10 bg-white/5 py-2 pl-8 pr-2.5 text-xs text-white placeholder:text-slate-400 focus:border-[#00B4DB] focus:outline-none lg:py-1.5"
             />
           </div>
         </div>
@@ -298,7 +308,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                     type="button"
                     title={collapsed ? item.label : undefined}
                     onClick={() => handleNavigateModule(item.key)}
-                    className={`flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-xs font-medium transition-colors ${
+                    className={`flex min-h-[44px] lg:min-h-0 w-full items-center justify-between rounded-lg px-2.5 py-2 text-sm lg:text-xs font-medium transition-colors ${
                       isActive
                         ? 'bg-[#005EB8] text-white'
                         : 'text-slate-300 hover:bg-white/10 hover:text-white'
@@ -321,11 +331,11 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
         ))}
       </nav>
 
-      <div className="border-t border-white/10 p-3 space-y-2">
+      <div className="border-t border-white/10 p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] space-y-1.5">
         <button
           type="button"
           onClick={() => onNavigate('/')}
-          className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-xs font-medium text-slate-300 hover:bg-white/10 hover:text-white"
+          className="flex min-h-[44px] lg:min-h-0 w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-sm lg:text-xs font-medium text-slate-300 hover:bg-white/10 hover:text-white"
         >
           <ExternalLink className="h-4 w-4 shrink-0" />
           {!collapsed && <span>View Public Website</span>}
@@ -333,7 +343,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
         <button
           type="button"
           onClick={handleLogout}
-          className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-xs font-medium text-red-300 hover:bg-red-500/20 hover:text-white"
+          className="flex min-h-[44px] lg:min-h-0 w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-sm lg:text-xs font-medium text-red-300 hover:bg-red-500/20 hover:text-white"
         >
           <LogOut className="h-4 w-4 shrink-0" />
           {!collapsed && <span>Sign Out</span>}
@@ -510,20 +520,12 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
         <div className="sticky top-0 h-screen">{renderSidebarContent(sidebarCollapsed)}</div>
       </aside>
 
-      {/* Mobile Drawer */}
+      {/* Mobile & Tablet Drawer */}
       {mobileDrawerOpen && (
         <div className="fixed inset-0 z-50 flex lg:hidden">
-          <div className="fixed inset-0 bg-[#102A43]/60" onClick={() => setMobileDrawerOpen(false)} />
-          <div className="relative z-10 w-64 h-full">
-            <button
-              type="button"
-              onClick={() => setMobileDrawerOpen(false)}
-              className="absolute right-2 top-3 z-20 rounded-lg p-1.5 text-slate-300 hover:bg-white/10 hover:text-white"
-              aria-label="Close navigation"
-            >
-              <X className="h-4 w-4" />
-            </button>
-            {renderSidebarContent(false)}
+          <div className="fixed inset-0 bg-[#102A43]/60 backdrop-blur-[1px]" onClick={() => setMobileDrawerOpen(false)} />
+          <div className="relative z-10 h-[100dvh] w-72 max-w-[85vw] shadow-2xl">
+            {renderSidebarContent(false, () => setMobileDrawerOpen(false))}
           </div>
         </div>
       )}
@@ -531,12 +533,12 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
       {/* Main Content Shell */}
       <div className="flex min-w-0 flex-1 flex-col">
         {/* Top Bar */}
-        <header className="sticky top-0 z-30 flex items-center justify-between gap-4 border-b border-[#E2E8F0] bg-white px-4 py-3 sm:px-6">
-          <div className="flex items-center gap-3 min-w-0">
+        <header className="sticky top-0 z-30 flex items-center justify-between gap-2 border-b border-[#E2E8F0] bg-white/95 px-3 py-2.5 backdrop-blur-sm sm:gap-4 sm:px-6 sm:py-3">
+          <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
             <button
               type="button"
               onClick={() => setMobileDrawerOpen(true)}
-              className="rounded-lg border border-[#E2E8F0] p-1.5 text-[#102A43] lg:hidden"
+              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-[#E2E8F0] text-[#102A43] lg:hidden"
               aria-label="Open menu"
             >
               <Menu className="h-5 w-5" />
@@ -549,20 +551,22 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
             >
               {sidebarCollapsed ? <PanelLeftOpen className="h-4 w-4" /> : <PanelLeftClose className="h-4 w-4" />}
             </button>
-            <div className="flex items-center gap-1.5 text-xs text-[#64748B] truncate">
-              <span className="font-semibold text-[#102A43]">DECCAN CRM</span>
-              <ChevronRight className="h-3.5 w-3.5 shrink-0" />
-              <span>{activeNav?.group || 'WORKSPACE'}</span>
-              <ChevronRight className="h-3.5 w-3.5 shrink-0" />
-              <span className="font-semibold text-[#005EB8] truncate">{activeNav?.label || 'Module'}</span>
+            <div className="flex items-center gap-1.5 text-xs text-[#64748B] min-w-0 truncate">
+              <span className="hidden sm:inline font-semibold text-[#102A43]">DECCAN CRM</span>
+              <ChevronRight className="hidden sm:inline h-3.5 w-3.5 shrink-0" />
+              <span className="hidden md:inline">{activeNav?.group || 'WORKSPACE'}</span>
+              <ChevronRight className="hidden md:inline h-3.5 w-3.5 shrink-0" />
+              <span className="font-heading text-sm sm:text-xs font-semibold text-[#005EB8] truncate">
+                {activeNav?.label || 'Module'}
+              </span>
             </div>
           </div>
 
-          <div className="flex items-center gap-3 shrink-0">
+          <div className="flex items-center gap-2 sm:gap-3 shrink-0">
             <button
               type="button"
               onClick={() => handleNavigateModule('notifications')}
-              className="relative rounded-lg border border-[#E2E8F0] p-2 text-[#64748B] hover:border-[#005EB8] hover:text-[#005EB8]"
+              className="relative flex h-10 w-10 items-center justify-center rounded-lg border border-[#E2E8F0] text-[#64748B] hover:border-[#005EB8] hover:text-[#005EB8] sm:h-9 sm:w-9"
               aria-label="Notifications"
             >
               <Bell className="h-4 w-4" />
@@ -571,6 +575,16 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                   {unreadNotifications}
                 </span>
               )}
+            </button>
+
+            <button
+              type="button"
+              onClick={handleLogout}
+              title="Sign Out"
+              aria-label="Sign Out"
+              className="flex h-10 w-10 items-center justify-center rounded-lg border border-[#E2E8F0] text-[#64748B] hover:border-red-300 hover:text-[#EF4444] sm:hidden"
+            >
+              <LogOut className="h-4 w-4" />
             </button>
 
             <div className="hidden sm:flex items-center gap-2.5 border-l border-[#E2E8F0] pl-3">
@@ -584,7 +598,8 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                 type="button"
                 onClick={handleLogout}
                 title="Sign Out"
-                className="rounded-lg border border-[#E2E8F0] p-1.5 text-[#64748B] hover:border-red-300 hover:text-[#EF4444]"
+                aria-label="Sign Out"
+                className="flex h-9 w-9 items-center justify-center rounded-lg border border-[#E2E8F0] text-[#64748B] hover:border-red-300 hover:text-[#EF4444]"
               >
                 <LogOut className="h-4 w-4" />
               </button>
@@ -594,16 +609,16 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
 
         {/* Feedback Toast */}
         {toast && (
-          <div className="px-4 pt-4 sm:px-6">
+          <div className="px-3 pt-3 sm:px-6 sm:pt-4">
             <div
-              className={`flex items-center justify-between rounded-xl border px-4 py-3 text-sm font-medium ${
+              className={`flex items-center justify-between gap-3 rounded-xl border px-4 py-3 text-sm font-medium ${
                 toast.isError
                   ? 'border-red-200 bg-red-50 text-red-700'
                   : 'border-emerald-200 bg-emerald-50 text-emerald-800'
               }`}
             >
-              <span>{toast.msg}</span>
-              <button type="button" onClick={() => setToast(null)} className="text-xs font-bold opacity-70 hover:opacity-100">
+              <span className="min-w-0 break-words">{toast.msg}</span>
+              <button type="button" onClick={() => setToast(null)} className="shrink-0 text-xs font-bold opacity-70 hover:opacity-100">
                 Dismiss
               </button>
             </div>
@@ -611,7 +626,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
         )}
 
         {/* Active Module Workspace */}
-        <main className="flex-1 p-4 sm:p-6">{renderActiveModule()}</main>
+        <main className="flex-1 p-3.5 sm:p-5 lg:p-6">{renderActiveModule()}</main>
       </div>
     </div>
   );
